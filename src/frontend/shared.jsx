@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Lozenge, Text, xcss } from '@forge/react';
+import { Box, Inline, Lozenge, Text, xcss } from '@forge/react';
 
 export const cardStyle = xcss({
   padding: 'space.150',
@@ -26,33 +26,38 @@ export function formatWhen(ms) {
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-/** Word diff: removed words struck through in red, added words bold in green. */
+/**
+ * Word diff: removed words struck through in red, added words bold in green.
+ * UI Kit renders each Text as its own block, so the diff is laid out word by
+ * word in a wrapping Inline to read as one sentence.
+ */
 export function Diff({ ops }) {
   if (!ops || !ops.length) return null;
+  const words = [];
+  ops.forEach((entry, index) => {
+    String(entry.text)
+      .split(/\s+/)
+      .filter(Boolean)
+      .forEach((word, i) => words.push({ op: entry.op, word, key: `${index}-${i}` }));
+  });
   return (
-    <Text>
-      {ops.map((entry, index) => {
-        if (entry.op === 'del') {
-          return (
-            <Text key={index} as="strike" color="color.text.danger">
-              {entry.text}
-            </Text>
-          );
-        }
-        if (entry.op === 'add') {
-          return (
-            <Text key={index} weight="bold" color="color.text.success">
-              {entry.text}
-            </Text>
-          );
-        }
-        return (
-          <Text key={index} color="color.text.subtle">
-            {entry.text}
+    <Inline space="space.050" rowSpace="space.025" shouldWrap>
+      {words.map(({ op, word, key }) =>
+        op === 'del' ? (
+          <Text key={key} as="strike" color="color.text.danger">
+            {word}
           </Text>
-        );
-      })}
-    </Text>
+        ) : op === 'add' ? (
+          <Text key={key} weight="bold" color="color.text.success">
+            {word}
+          </Text>
+        ) : (
+          <Text key={key} color="color.text.subtle">
+            {word}
+          </Text>
+        ),
+      )}
+    </Inline>
   );
 }
 
