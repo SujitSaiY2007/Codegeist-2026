@@ -4,6 +4,8 @@ import { loadSource, sourceKey } from './sources.js';
 import { mergePageRefs, urlsFromAdf, urlsFromRemoteLinks } from '../lib/links.js';
 import { criteriaSections, sectionsForAnchor } from '../lib/sections.js';
 import { WHOLE_KEY, wholeHash } from '../lib/drift.js';
+import { buildLockfile } from '../lib/lockfile.js';
+import { recordEvents } from './ledger.js';
 
 const MAX_PAGES = 10;
 const MAX_LINKED = 8;
@@ -137,30 +139,24 @@ export async function captureLock(issueKey, { accountId = null, reason = 'manual
     if (criteria.length) pins.push(...pinRows(issue.key, own, criteria, 'criteria', now, { whole: false }));
   }
 
+  const pinId = (type, id, key) => `${type}:${id}:${key}`;
+  const before = new Set((await repo.getPins(issue.key)).map((p) => pinId(p.source_type, p.source_id, p.section_key)));
   for (const pin of pins) await repo.insertPin(pin);
 
-  // The person who started the work built on exactly these versions.
-  if (accountId) {
-    const stored = await repo.getPins(issue.key);
-    await repo.insertReceipts(
-      stored
-        .filter((pin) => pin.section_key !== WHOLE_KEY && Number(pin.pinned_at) === now)
-        .map((pin) => ({
-          issueKey: issue.key,
-          sourceType: pin.source_type,
-          sourceId: pin.source_id,
-          sectionKey: pin.section_key,
-          version: pin.version,
-          versionLabel: pin.version_label,
-          hash: pin.content_hash,
-          readerKind: 'human',
-          readerName: reason === 'started' ? 'Started work' : 'Locked context',
-          accountId,
-          now,
-        })),
-    );
+  const stored = await repo.getPins(issue.key);
+  const { lockHash } = buildLockfile(await repo.getLock(issue.key), stored);
+  const added = stored.filter((p) => p.section_key !== WHOLE_KEY && !before.has(pinId(p.source_type, p.source_id, p.section_key))).length;
+  if (added || !before.size) {
+    await recordEvents(issue.key, [
+      {
+        type: 'CONTEXT_LOCKED',
+        actorKind: accountId ? 'human' : 'system',
+        accountId,
+        data: { reason, lockHash, sectionsPinned: added, warnings: warnings.length },
+      },
+    ]);
   }
 
   const sources = new Set(pins.map((pin) => sourceKey(pin.sourceType, pin.sourceId)));
-  return { issueKey: issue.key, sources: sources.size, sections: pins.filter((p) => p.sectionKey !== WHOLE_KEY).length, warnings };
+  return { issueKey: issue.key, sources: sources.size, sections: added, lockHash, warnings };
 }

@@ -6,6 +6,7 @@ export {
   getContextDeltaAction,
   getContextStatusAction,
   findImpactedWorkAction,
-  reviewChangeAction,
+  resolveChangeAction,
+  verifyLogAction,
   postContextCommentAction,
 } from './handlers/actions.js';

@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS cl_drift (
   section_title VARCHAR(512),
   change_type VARCHAR(16) NOT NULL,
   severity VARCHAR(16) NOT NULL DEFAULT 'material',
+  change_markers VARCHAR(128),
   severity_reason VARCHAR(255),
   from_version INT,
   to_version INT,
@@ -66,6 +67,8 @@ CREATE TABLE IF NOT EXISTS cl_drift (
   after_done TINYINT NOT NULL DEFAULT 0,
   detected_at BIGINT NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'open',
+  resolution VARCHAR(32),
+  resolution_ref VARCHAR(512),
   reviewed_by VARCHAR(128),
   review_note VARCHAR(1024),
   reviewed_at BIGINT,
@@ -90,11 +93,34 @@ CREATE TABLE IF NOT EXISTS cl_receipt (
   KEY ix_receipt_issue (issue_key, source_type, source_id, section_key)
 )`;
 
+/**
+ * Append-only, hash-chained event log. Each event stores the SHA-256 of the
+ * previous event of the same work item, so any later edit or deletion breaks
+ * the chain and "Verify log" finds it. (seq is unique per work item, so two
+ * concurrent writers cannot fork the chain.)
+ */
+export const CREATE_EVENT = `
+CREATE TABLE IF NOT EXISTS cl_event (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  issue_key VARCHAR(64) NOT NULL,
+  seq INT NOT NULL,
+  event_type VARCHAR(40) NOT NULL,
+  actor_kind VARCHAR(16) NOT NULL,
+  actor_name VARCHAR(128),
+  account_id VARCHAR(128),
+  data MEDIUMTEXT,
+  created_at BIGINT NOT NULL,
+  prev_hash CHAR(64) NOT NULL,
+  hash CHAR(64) NOT NULL,
+  UNIQUE KEY uq_event_seq (issue_key, seq)
+)`;
+
 const runner = migrationRunner
   .enqueue('v001_create_lock', CREATE_LOCK)
   .enqueue('v002_create_pin', CREATE_PIN)
   .enqueue('v003_create_drift', CREATE_DRIFT)
-  .enqueue('v004_create_receipt', CREATE_RECEIPT);
+  .enqueue('v004_create_receipt', CREATE_RECEIPT)
+  .enqueue('v005_create_event', CREATE_EVENT);
 
 let ready = null;
 

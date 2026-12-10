@@ -53,6 +53,7 @@ export async function setLockState(issueKey, state, now) {
 
 export async function deleteLock(issueKey) {
   await query('DELETE FROM cl_receipt WHERE issue_key = ?', issueKey);
+  await query('DELETE FROM cl_event WHERE issue_key = ?', issueKey);
   await query('DELETE FROM cl_drift WHERE issue_key = ?', issueKey);
   await query('DELETE FROM cl_pin WHERE issue_key = ?', issueKey);
   await query('DELETE FROM cl_lock WHERE issue_key = ?', issueKey);
@@ -164,9 +165,9 @@ export async function getOpenDriftForSection(issueKey, sourceType, sourceId, sec
 export async function insertDrift(drift) {
   const rows = await query(
     `INSERT INTO cl_drift (issue_key, source_type, source_id, source_title, source_link, relation, section_key,
-       section_title, change_type, severity, severity_reason, from_version, to_version, from_label, to_label, to_hash,
+       section_title, change_type, severity, severity_reason, change_markers, from_version, to_version, from_label, to_label, to_hash,
        before_text, after_text, changed_by, after_done, detected_at, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')`,
     drift.issueKey,
     drift.sourceType,
     drift.sourceId,
@@ -178,6 +179,7 @@ export async function insertDrift(drift) {
     drift.changeType,
     drift.severity,
     drift.severityReason ?? null,
+    drift.markers ?? null,
     drift.fromVersion ?? null,
     drift.toVersion ?? null,
     drift.fromLabel ?? null,
@@ -195,11 +197,12 @@ export async function insertDrift(drift) {
 /** A newer change to a section that already has open drift supersedes it. */
 export async function supersedeDrift(id, drift) {
   await query(
-    `UPDATE cl_drift SET change_type = ?, severity = ?, severity_reason = ?, to_version = ?, to_label = ?, to_hash = ?, after_text = ?,
+    `UPDATE cl_drift SET change_type = ?, severity = ?, severity_reason = ?, change_markers = ?, to_version = ?, to_label = ?, to_hash = ?, after_text = ?,
        changed_by = ?, after_done = ?, detected_at = ?, section_title = COALESCE(?, section_title) WHERE id = ?`,
     drift.changeType,
     drift.severity,
     drift.severityReason ?? null,
+    drift.markers ?? null,
     drift.toVersion ?? null,
     drift.toLabel ?? null,
     drift.toHash ?? null,
@@ -212,10 +215,13 @@ export async function supersedeDrift(id, drift) {
   );
 }
 
-export async function closeDrift(id, { status, accountId, note, now }) {
+export async function closeDrift(id, { status, resolution = null, ref = null, accountId, note, now }) {
   await query(
-    "UPDATE cl_drift SET status = ?, reviewed_by = ?, review_note = ?, reviewed_at = ? WHERE id = ? AND status = 'open'",
+    `UPDATE cl_drift SET status = ?, resolution = ?, resolution_ref = ?, reviewed_by = ?, review_note = ?, reviewed_at = ?
+     WHERE id = ? AND status = 'open'`,
     status,
+    resolution,
+    ref ? String(ref).slice(0, 500) : null,
     accountId || null,
     note ? String(note).slice(0, 1000) : null,
     now,
@@ -230,8 +236,7 @@ export async function getDriftSummaryForIssues(issueKeys) {
        SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_drift,
        SUM(CASE WHEN status = 'open' AND severity = 'material' THEN 1 ELSE 0 END) AS open_material,
        SUM(CASE WHEN status = 'open' AND severity = 'material' AND after_done = 1 THEN 1 ELSE 0 END) AS open_after_done,
-       SUM(CASE WHEN status = 'rebased' THEN 1 ELSE 0 END) AS rebased,
-       SUM(CASE WHEN status = 'dismissed' THEN 1 ELSE 0 END) AS dismissed
+       SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved
      FROM cl_drift WHERE issue_key IN (${placeholders(issueKeys)}) GROUP BY issue_key`,
     ...issueKeys,
   );
@@ -308,4 +313,32 @@ export async function findSamplePage(projectKey, titlePrefix) {
     `${titlePrefix}%`,
   );
   return rows[0] || null;
+}
+
+/* ---------------------------------------------------------------- events */
+
+export async function getLastEvent(issueKey) {
+  const rows = await query('SELECT seq, hash FROM cl_event WHERE issue_key = ? ORDER BY seq DESC LIMIT 1', issueKey);
+  return rows[0] || null;
+}
+
+export async function insertEvent(event) {
+  await query(
+    `INSERT INTO cl_event (issue_key, seq, event_type, actor_kind, actor_name, account_id, data, created_at, prev_hash, hash)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    event.issueKey,
+    event.seq,
+    event.type,
+    event.actorKind,
+    event.actorName ?? null,
+    event.accountId ?? null,
+    event.data,
+    event.at,
+    event.prevHash,
+    event.hash,
+  );
+}
+
+export async function getEvents(issueKey, limit = 2000) {
+  return query(`SELECT * FROM cl_event WHERE issue_key = ? ORDER BY seq ASC LIMIT ${Number(limit) | 0}`, issueKey);
 }

@@ -57,7 +57,7 @@ export function Diff({ ops }) {
 }
 
 export function SeverityLozenge({ severity }) {
-  return severity === 'material' ? <Lozenge appearance="moved">Material</Lozenge> : <Lozenge>Minor</Lozenge>;
+  return severity === 'material' ? <Lozenge appearance="moved">Material</Lozenge> : <Lozenge>Cosmetic</Lozenge>;
 }
 
 export function FreshnessLozenge({ freshness }) {

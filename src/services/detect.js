@@ -2,6 +2,7 @@ import * as repo from '../db/repo.js';
 import { loadSource, sourceKey } from './sources.js';
 import { computeDrift, WHOLE_KEY } from '../lib/drift.js';
 import { classifyChange } from '../lib/classify.js';
+import { recordEvents } from './ledger.js';
 
 function groupBy(items, keyOf) {
   const groups = new Map();
@@ -18,7 +19,7 @@ async function recordChange({ lock, change, source, changedBy, now }) {
   const afterText = change.section ? change.section.text : '';
   const toHash = change.section ? change.section.hash : 'removed';
   const beforeText = change.pin ? change.pin.content_text || '' : '';
-  const { severity, reason } = classifyChange(change.changeType, beforeText, afterText);
+  const { severity, reason, markers } = classifyChange(change.changeType, beforeText, afterText);
 
   const drift = {
     issueKey: lock.issue_key,
@@ -32,6 +33,7 @@ async function recordChange({ lock, change, source, changedBy, now }) {
     changeType: change.changeType,
     severity,
     severityReason: reason,
+    markers: markers.join(',') || null,
     fromVersion: change.pin?.version ?? null,
     fromLabel: change.pin?.version_label ?? null,
     toVersion: source.version,
@@ -45,12 +47,33 @@ async function recordChange({ lock, change, source, changedBy, now }) {
   };
 
   const open = await repo.getOpenDriftForSection(lock.issue_key, source.sourceType, source.sourceId, sectionKey);
+  let id;
   if (open) {
     if (open.to_hash === toHash) return null;
     await repo.supersedeDrift(open.id, drift);
-    return { ...drift, id: open.id, superseded: true };
+    id = open.id;
+  } else {
+    id = await repo.insertDrift(drift);
   }
-  const id = await repo.insertDrift(drift);
+  await recordEvents(lock.issue_key, [
+    {
+      type: 'DRIFT_DETECTED',
+      actorKind: 'system',
+      accountId: changedBy,
+      data: {
+        changeId: String(id),
+        source: `${source.sourceType}:${source.sourceId}`,
+        section: sectionKey,
+        changeType: change.changeType,
+        severity,
+        markers,
+        from: drift.fromLabel,
+        to: drift.toLabel,
+        sha256: toHash,
+        superseded: Boolean(open),
+      },
+    },
+  ]);
   return { ...drift, id };
 }
 
@@ -84,7 +107,12 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
     // A section edited back to its pinned text no longer needs a review.
     for (const { pin } of unchanged) {
       const open = await repo.getOpenDriftForSection(issueKey, sourceType, sourceId, pin.section_key);
-      if (open) await repo.closeDrift(open.id, { status: 'reverted', accountId: null, note: 'Section returned to its pinned text', now });
+      if (open) {
+        await repo.closeDrift(open.id, { status: 'reverted', accountId: null, note: 'Section returned to its pinned text', now });
+        await recordEvents(issueKey, [
+          { type: 'DRIFT_RESOLVED', actorKind: 'system', at: now, data: { changeId: String(open.id), section: pin.section_key, outcome: 'reverted' } },
+        ]);
+      }
     }
   }
 
@@ -106,28 +134,37 @@ export async function detectForIssue(issueKey, options = {}) {
   return results;
 }
 
+export const RESOLUTIONS = {
+  'code-updated': 'Code updated',
+  'no-change-needed': 'No change needed',
+  'not-relevant': 'Not relevant',
+};
+
 /**
- * Accepts or dismisses changes. "rebase" means the work was updated to the
- * new context; "dismiss" means the change does not affect this work. Either
- * way the pin moves to the new version, the reviewer gets a receipt for it,
- * and the decision stays in the audit trail.
+ * Resolves changes. Resolution and rebase are separate facts: the resolution
+ * records what was done about the work (code updated, no change needed, not
+ * relevant), with a required note and an optional pull request or test
+ * reference; the rebase moves the lock to the new version. Both are logged.
  */
-export async function reviewDrift({ issueKey, driftIds = null, decision, note = '', accountId = null }) {
-  const status = decision === 'rebase' ? 'rebased' : 'dismissed';
+export async function resolveDrift({ issueKey, driftIds = null, outcome, note, ref = null, accountId = null }) {
+  if (!RESOLUTIONS[outcome]) throw new Error('Choose code updated, no change needed, or not relevant.');
+  const cleanNote = String(note || '').trim();
+  if (cleanNote.length < 3) throw new Error('Add a short note that says why.');
   const now = Date.now();
   const open = await repo.getDrift(issueKey, 'open');
   const wanted = driftIds && driftIds.length ? new Set(driftIds.map(String)) : null;
   const targets = open.filter((drift) => !wanted || wanted.has(String(drift.id)));
-  if (!targets.length) return { reviewed: 0 };
+  if (!targets.length) return { resolved: 0 };
 
   const pins = await repo.getPins(issueKey);
   const findPin = (drift, key) =>
     pins.find((pin) => pin.source_type === drift.source_type && pin.source_id === drift.source_id && pin.section_key === key);
   const receipts = [];
+  const events = [];
 
   for (const drift of targets) {
     const pin = findPin(drift, drift.section_key);
-    if (drift.change_type === 'MODIFIED' && pin) {
+    if ((drift.change_type === 'MODIFIED' || drift.change_type === 'RENAMED') && pin) {
       await repo.movePin(pin.id, {
         version: drift.to_version,
         versionLabel: drift.to_label,
@@ -168,7 +205,24 @@ export async function reviewDrift({ issueKey, driftIds = null, decision, note = 
       });
     }
 
-    await repo.closeDrift(drift.id, { status, accountId, note, now });
+    await repo.closeDrift(drift.id, { status: 'resolved', resolution: outcome, ref, accountId, note: cleanNote, now });
+    const source = `${drift.source_type}:${drift.source_id}`;
+    events.push(
+      {
+        type: 'DRIFT_RESOLVED',
+        actorKind: 'human',
+        accountId,
+        at: now,
+        data: { changeId: String(drift.id), source, section: drift.section_key, outcome, note: cleanNote.slice(0, 500), ref: ref || null },
+      },
+      {
+        type: 'CONTEXT_REBASED',
+        actorKind: 'human',
+        accountId,
+        at: now,
+        data: { source, section: drift.section_key, from: drift.from_label, to: drift.to_label, sha256: drift.change_type === 'REMOVED' ? null : drift.to_hash },
+      },
+    );
     if (accountId && drift.change_type !== 'REMOVED') {
       receipts.push({
         issueKey,
@@ -179,7 +233,7 @@ export async function reviewDrift({ issueKey, driftIds = null, decision, note = 
         versionLabel: drift.to_label,
         hash: drift.to_hash,
         readerKind: 'human',
-        readerName: decision === 'rebase' ? 'Reviewed change' : 'Dismissed change',
+        readerName: 'Resolved change',
         accountId,
         now,
       });
@@ -187,5 +241,6 @@ export async function reviewDrift({ issueKey, driftIds = null, decision, note = 
   }
 
   if (receipts.length) await repo.insertReceipts(receipts);
-  return { reviewed: targets.length, status };
+  await recordEvents(issueKey, events);
+  return { resolved: targets.length, outcome };
 }

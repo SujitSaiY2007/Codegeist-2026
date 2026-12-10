@@ -1,7 +1,10 @@
 import Resolver from '@forge/resolver';
 import * as repo from '../db/repo.js';
 import { captureLock } from '../services/lock.js';
-import { detectForIssue, reviewDrift } from '../services/detect.js';
+import { detectForIssue, resolveDrift } from '../services/detect.js';
+import { getEventLog, verifyLog } from '../services/ledger.js';
+import { runEvaluation } from '../lib/evalset.js';
+import { GUARDRAIL } from '../lib/guardrail.js';
 import { findImpactedWork, getContextStatus, markRead } from '../services/receipts.js';
 import { getShipCheck } from '../services/shipcheck.js';
 import { createSample, SAMPLE_TITLE, simulateSpecChange } from '../services/sample.js';
@@ -35,7 +38,7 @@ function pageIdOf(req) {
 
 async function panel(issueKey) {
   const status = await getContextStatus(issueKey);
-  return { ...status, validatorBlocks: Boolean(status.counts?.material) };
+  return { ...status, validatorBlocks: Boolean(status.counts?.material), guardrail: GUARDRAIL };
 }
 
 resolver.define('getPanel', async (req) => panel(issueKeyOf(req)));
@@ -55,13 +58,22 @@ resolver.define('checkNow', async (req) => {
   return { warnings, panel: await panel(issueKey) };
 });
 
-resolver.define('review', async (req) => {
+resolver.define('resolve', async (req) => {
   const issueKey = issueKeyOf(req);
-  const { ids, decision, note } = req.payload || {};
-  if (!['rebase', 'dismiss'].includes(decision)) throw new Error('Unknown decision.');
-  const result = await reviewDrift({ issueKey, driftIds: ids, decision, note, accountId: req.context.accountId });
+  const { ids, outcome, note, ref } = req.payload || {};
+  const result = await resolveDrift({ issueKey, driftIds: ids, outcome, note, ref, accountId: req.context.accountId });
   return { result, panel: await panel(issueKey) };
 });
+
+resolver.define('getEventLog', async (req) => {
+  const issueKey = issueKeyOf(req);
+  const [events, verification] = await Promise.all([getEventLog(issueKey, 40), verifyLog(issueKey)]);
+  return { events, verification };
+});
+
+resolver.define('getGuardrail', async () => ({ text: GUARDRAIL }));
+
+resolver.define('runEvaluation', async () => runEvaluation());
 
 resolver.define('markRead', async (req) => {
   const issueKey = issueKeyOf(req);

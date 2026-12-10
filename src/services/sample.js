@@ -2,28 +2,17 @@ import api, { route } from '@forge/api';
 import { captureLock } from './lock.js';
 import { detectSource } from './detect.js';
 import { getSiteBaseUrl } from './atlassian.js';
+import { EVAL_SPEC } from '../lib/evalset.js';
 
 /**
- * One-click sample: a checkout spec page and three work items that depend on
- * different parts of it, so anyone can see ContextLock work on an empty site
+ * One-click sample: the evaluation-set checkout spec as a real page, and three
+ * work items that depend on different parts of it, so anyone can see ContextLock work on an empty site
  * in two minutes. Everything is created as the person who clicks, so it
  * respects their permissions and shows their name in the history.
  */
 
 export const SAMPLE_TITLE = 'Checkout spec (ContextLock sample)';
 
-const SPEC = `
-<p>This page is the source of truth for checkout. Work items link to it, and ContextLock pins the exact version of each section they were built on.</p>
-<h2>Payment methods</h2>
-<p>Customers can pay by card, PayPal or bank transfer. Cards are charged when the order is confirmed.</p>
-<h2>Refunds</h2>
-<p>Customers can request a refund within 30 days of delivery. Refunds go back to the original payment method within 5 business days.</p>
-<ul><li>Opened or used items can be refunded at 80% of the price.</li><li>Shipping costs are not refunded.</li></ul>
-<h2>Receipts</h2>
-<p>Send an email receipt within one minute of payment, with the order number, items, taxes and total.</p>
-<h2>Fraud checks</h2>
-<p>Orders above 1,000 EUR are held for a manual review before they are charged.</p>
-`;
 
 async function json(response, what) {
   if (!response.ok) {
@@ -97,7 +86,7 @@ export async function createSample({ projectKey, spaceKey = null, accountId = nu
       spaceId: space.id,
       status: 'current',
       title: `${SAMPLE_TITLE} ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
-      body: { representation: 'storage', value: SPEC.trim() },
+      body: { representation: 'storage', value: EVAL_SPEC },
     }),
   });
   const page = await json(pageResponse, 'Creating the sample spec page');
@@ -117,14 +106,14 @@ export async function createSample({ projectKey, spaceKey = null, accountId = nu
     {
       summary: 'Show the refund window on the order page',
       intro: 'Show how many days are left to request a refund.',
-      links: [`${pageUrl}#Refunds`],
+      links: [`${pageUrl}#REF-01-Refund-window`],
       criteria: ['The order page shows the days left in the refund window'],
       start: true,
     },
     {
       summary: 'Email a receipt after payment',
       intro: 'Send the receipt described in the spec.',
-      links: [`${pageUrl}#Receipts`],
+      links: [`${pageUrl}#RCP-01-Receipts`],
       criteria: ['Receipt arrives within one minute of payment'],
       start: false,
     },
@@ -161,9 +150,9 @@ export async function simulateSpecChange({ pageId }) {
   const response = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}?body-format=storage`);
   const page = await json(response, 'Reading the sample spec');
   const before = page.body?.storage?.value || '';
-  const after = before.includes('within 30 days of delivery')
-    ? before.replace('within 30 days of delivery', 'within 14 days of delivery')
-    : before.replace('within 14 days of delivery', 'within 30 days of delivery');
+  const after = before.includes('within 30 days')
+    ? before.replace('within 30 days', 'within 14 days')
+    : before.replace('within 14 days', 'within 30 days');
   const update = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`, {
     method: 'PUT',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },

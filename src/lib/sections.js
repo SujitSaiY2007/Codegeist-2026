@@ -10,6 +10,18 @@ const HEADING_SPLIT_LEVEL = 3;
  * The key is the slug of the heading path ("refunds/refund-window"), so a
  * section keeps its identity when other sections are added or moved.
  */
+/**
+ * An explicit section id in a heading, such as "REF-AC-01 Refund window" or
+ * "Refund window [REF-AC-01]". Teams that number requirements get section
+ * identities that survive renames and moves.
+ */
+const EXPLICIT_ID = /\b([A-Z]{2,8}(?:-[A-Z0-9]{1,8})*-\d{1,5}[A-Z]?)\b/;
+
+export function explicitSectionId(title) {
+  const match = String(title || '').match(EXPLICIT_ID);
+  return match ? match[1] : null;
+}
+
 function buildSections(chunks) {
   const stack = [];
   const seen = new Map();
@@ -23,20 +35,23 @@ function buildSections(chunks) {
       stack.push({ level: chunk.level, title: chunk.title });
       path = stack.map((entry) => entry.title);
     }
-    const baseKey = chunk.level === 0 ? INTRO_KEY : path.map(slugify).join('/');
+    const explicitId = chunk.level === 0 ? null : explicitSectionId(chunk.title);
+    const baseKey = chunk.level === 0 ? INTRO_KEY : explicitId ? `id:${explicitId.toLowerCase()}` : path.map(slugify).join('/');
     const count = seen.get(baseKey) || 0;
     seen.set(baseKey, count + 1);
     const key = count === 0 ? baseKey : `${baseKey}~${count + 1}`;
-    const text = normalizeText(chunk.text);
+    const text = normalizeText(chunk.text).slice(0, MAX_SECTION_TEXT);
     if (chunk.level === 0 && !text) continue;
     sections.push({
       key,
+      explicitId,
       title: chunk.level === 0 ? 'Introduction' : chunk.title,
       path: chunk.level === 0 ? 'Introduction' : path.join(' › '),
       level: chunk.level,
       anchor: chunk.level === 0 ? '' : slugify(chunk.title),
-      text: text.slice(0, MAX_SECTION_TEXT),
+      text,
       hash: hashText(`${chunk.title || ''}\n${text}`),
+      bodyHash: hashText(text),
     });
   }
   return sections;

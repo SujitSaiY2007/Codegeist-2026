@@ -28,7 +28,7 @@ function App() {
       </Heading>
       {items.length ? (
         <Text size="small" color="color.text.subtle">
-          {inFlight.length} in progress · {stale.length} with unreviewed changes · page now {data.source?.version || ''}
+          {inFlight.length} in progress · {stale.length} with unresolved changes · page now {data.source?.version || ''}
         </Text>
       ) : (
         <Text size="small" color="color.text.subtle">
@@ -43,7 +43,7 @@ function App() {
             </Link>
             <Text size="small">{item.summary}</Text>
             <Lozenge appearance={item.openChanges ? 'moved' : 'success'}>
-              {item.openChanges ? `${item.openChanges} to review` : `on ${item.pinnedVersion || 'current'}`}
+              {item.openChanges ? `${item.openChanges} to resolve` : `on ${item.pinnedVersion || 'current'}`}
             </Lozenge>
             {item.state === 'done' ? <Lozenge>Done</Lozenge> : null}
           </Inline>

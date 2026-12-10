@@ -3,21 +3,32 @@ import ForgeReconciler, {
   Box,
   Button,
   ButtonGroup,
+  CodeBlock,
   DynamicTable,
   Heading,
   Inline,
   Link,
   Lozenge,
   SectionMessage,
+  Select,
   Spinner,
   Stack,
   Tag,
   TagGroup,
   Text,
+  Textfield,
   User,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { cardStyle, Diff, ErrorBox, formatWhen, quietCardStyle, SeverityLozenge } from './shared.jsx';
+
+const OUTCOMES = [
+  { label: 'Code updated', value: 'code-updated' },
+  { label: 'No change needed', value: 'no-change-needed' },
+  { label: 'Not relevant to this work', value: 'not-relevant' },
+];
+const OUTCOME_LABEL = Object.fromEntries(OUTCOMES.map((o) => [o.value, o.label]));
+const CHANGE_LABEL = { MODIFIED: 'Changed', ADDED: 'Added', REMOVED: 'Removed', RENAMED: 'Renamed' };
 
 const RELATION_LABEL = { spec: 'Spec', parent: 'Parent', criteria: 'Acceptance criteria' };
 
@@ -32,7 +43,29 @@ function Reader({ receipt }) {
   return <Tag text={`${receipt.reader} · ${receipt.version || ''}`} color={receipt.current ? 'greenLight' : 'yellowLight'} />;
 }
 
-function ChangeCard({ change, busy, onReview }) {
+function ResolveForm({ ids, busy, onResolve, onCancel }) {
+  const [outcome, setOutcome] = useState(null);
+  const [note, setNote] = useState('');
+  const [ref, setRef] = useState('');
+  return (
+    <Stack space="space.100">
+      <Select placeholder="What did you do about it?" options={OUTCOMES} onChange={(option) => setOutcome(option?.value || null)} />
+      <Textfield placeholder="Note (required): why" value={note} onChange={(e) => setNote(e.target.value)} />
+      <Textfield placeholder="Pull request, commit or test (optional)" value={ref} onChange={(e) => setRef(e.target.value)} />
+      <ButtonGroup>
+        <Button appearance="primary" isDisabled={busy || !outcome || note.trim().length < 3} onClick={() => onResolve(ids, outcome, note, ref)}>
+          Resolve and rebase
+        </Button>
+        <Button appearance="subtle" onClick={onCancel}>
+          Cancel
+        </Button>
+      </ButtonGroup>
+    </Stack>
+  );
+}
+
+function ChangeCard({ change, busy, onResolve }) {
+  const [resolving, setResolving] = useState(false);
   return (
     <Box xcss={cardStyle}>
       <Stack space="space.100">
@@ -49,7 +82,7 @@ function ChangeCard({ change, busy, onReview }) {
           <Text weight="bold">{change.section}</Text>
         </Inline>
         <Text size="small" color="color.text.subtlest">
-          {change.changeType === 'MODIFIED' ? 'Changed' : change.changeType === 'ADDED' ? 'Added' : 'Removed'} {change.from ? `${change.from} → ` : ''}
+          {CHANGE_LABEL[change.changeType] || change.changeType} {change.from ? `${change.from} → ` : ''}
           {change.to || ''} · {change.severityReason} · {formatWhen(change.detectedAt)}
           {change.afterDone ? ' · after this work was done' : ''}
         </Text>
@@ -65,14 +98,15 @@ function ChangeCard({ change, busy, onReview }) {
             </TagGroup>
           </Inline>
         ) : null}
-        <ButtonGroup>
-          <Button appearance="primary" isDisabled={busy} onClick={() => onReview([change.id], 'rebase')}>
-            Work updated
-          </Button>
-          <Button isDisabled={busy} onClick={() => onReview([change.id], 'dismiss')}>
-            Not relevant
-          </Button>
-        </ButtonGroup>
+        {resolving ? (
+          <ResolveForm ids={[change.id]} busy={busy} onResolve={onResolve} onCancel={() => setResolving(false)} />
+        ) : (
+          <ButtonGroup>
+            <Button appearance="primary" isDisabled={busy} onClick={() => setResolving(true)}>
+              Resolve
+            </Button>
+          </ButtonGroup>
+        )}
       </Stack>
     </Box>
   );
@@ -126,7 +160,9 @@ function ReceiptsTable({ sources }) {
     }
   }
   rows.sort((a, b) => b.receipt.at - a.receipt.at);
-  if (!rows.length) return <Text color="color.text.subtlest">No receipts yet. Agents create them when they call get-context-pack.</Text>;
+  if (!rows.length) {
+    return <Text color="color.text.subtlest">No receipts yet. An agent gets one for every section it pulls with get-context-pack or get-context-delta; a person gets one by acknowledging or resolving.</Text>;
+  }
   return (
     <DynamicTable
       rowsPerPage={8}
@@ -164,12 +200,73 @@ function ReceiptsTable({ sources }) {
   );
 }
 
+function EventLog() {
+  const [log, setLog] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    invoke('getEventLog', {})
+      .then(setLog)
+      .catch((e) => setError(e.message || String(e)));
+  }, []);
+  if (error) return <ErrorBox error={error} />;
+  if (!log) return <Spinner label="Verifying log" />;
+  const { verification } = log;
+  return (
+    <Stack space="space.100">
+      {verification.valid ? (
+        <Lozenge appearance="success">{`Chain verified: ${verification.events} events, none changed or missing`}</Lozenge>
+      ) : (
+        <Lozenge appearance="removed">{`Chain broken at event ${verification.brokenAt}: ${verification.reason}`}</Lozenge>
+      )}
+      <DynamicTable
+        rowsPerPage={10}
+        head={{ cells: [{ key: 'seq', content: '#' }, { key: 'type', content: 'Event' }, { key: 'who', content: 'By' }, { key: 'when', content: 'When' }, { key: 'hash', content: 'SHA-256' }] }}
+        rows={log.events.map((event) => ({
+          key: `e-${event.seq}`,
+          cells: [
+            { key: 'seq', content: <Text size="small">{event.seq}</Text> },
+            { key: 'type', content: <Text size="small">{event.type}</Text> },
+            {
+              key: 'who',
+              content:
+                event.actorKind === 'agent' ? (
+                  <Text size="small">{`🤖 ${event.actorName || 'agent'}`}</Text>
+                ) : event.accountId ? (
+                  <User accountId={event.accountId} />
+                ) : (
+                  <Text size="small">{event.actorKind}</Text>
+                ),
+            },
+            { key: 'when', content: <Text size="small">{formatWhen(event.at)}</Text> },
+            { key: 'hash', content: <Text size="small">{event.hash.slice(0, 12)}</Text> },
+          ],
+        }))}
+      />
+    </Stack>
+  );
+}
+
+function Drawer({ title, open, onToggle, children }) {
+  return (
+    <Stack space="space.100">
+      <Inline spread="space-between" alignBlock="center">
+        <Heading size="xsmall">{title}</Heading>
+        <Button appearance="subtle" onClick={onToggle}>
+          {open ? 'Hide' : 'Show'}
+        </Button>
+      </Inline>
+      {open ? children : null}
+    </Stack>
+  );
+}
+
 function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
-  const [showReceipts, setShowReceipts] = useState(false);
+  const [drawer, setDrawer] = useState(null);
+  const toggle = (name) => setDrawer(drawer === name ? null : name);
 
   const run = async (name, payload, after) => {
     setBusy(true);
@@ -212,42 +309,31 @@ function App() {
   }
 
   const open = data.openChanges || [];
-  const material = open.filter((c) => c.severity === 'material');
+  const resolve = (ids, outcome, note, ref) => run('resolve', { ids, outcome, note, ref }, () => 'Resolved. The lock now points at the new version.');
 
   return (
     <Stack space="space.200">
-      <Inline space="space.100" alignBlock="center" shouldWrap>
-        {material.length ? (
-          <Lozenge appearance="moved">{material.length} material change{material.length > 1 ? 's' : ''}</Lozenge>
-        ) : open.length ? (
-          <Lozenge appearance="inprogress">{open.length} minor change{open.length > 1 ? 's' : ''}</Lozenge>
-        ) : (
-          <Lozenge appearance="success">Context current</Lozenge>
-        )}
-        <Text size="small" color="color.text.subtlest">
-          {data.counts.sections} sections from {data.counts.sources} sources locked {formatWhen(data.lockedAt)}
-          {data.counts.agentReaders ? ` · read by ${data.counts.agentReaders} agent${data.counts.agentReaders > 1 ? 's' : ''}` : ''}
+      <SectionMessage
+        appearance={data.doneReadiness.ready ? 'success' : 'warning'}
+        title={`Done readiness: ${data.doneReadiness.label}`}
+      >
+        <Text>
+          {data.doneReadiness.ready
+            ? `${data.counts.sections} sections from ${data.counts.sources} sources, locked ${formatWhen(data.lockedAt)}.${open.length ? ` ${open.length} cosmetic change(s) to look at, none blocking.` : ' Nothing has changed since.'}`
+            : 'The context changed after this work started. Resolve each material change below. The ContextLock workflow validator enforces the same check on the transition to Done.'}
         </Text>
-      </Inline>
+      </SectionMessage>
 
-      {data.validatorBlocks ? (
-        <SectionMessage appearance="warning" title="Done is blocked until these changes are reviewed">
-          <Text>The context changed after this work started. Check each change, then mark it as worked in or not relevant.</Text>
-        </SectionMessage>
-      ) : null}
+      <Text size="small" color="color.text.subtlest">
+        {`Lock ${data.lockHash.slice(0, 12)}`}
+        {data.counts.agentReaders ? ` · pulled by ${data.counts.agentReaders} agent${data.counts.agentReaders > 1 ? 's' : ''}` : ' · no agent has pulled this context yet'}
+      </Text>
 
       {open.length ? (
         <Stack space="space.150">
           {open.map((change) => (
-            <ChangeCard key={change.id} change={change} busy={busy} onReview={(ids, decision) => run('review', { ids, decision }, () => 'Review recorded.')} />
+            <ChangeCard key={change.id} change={change} busy={busy} onResolve={resolve} />
           ))}
-          {open.length > 1 ? (
-            <ButtonGroup>
-              <Button isDisabled={busy} onClick={() => run('review', { ids: open.map((c) => c.id), decision: 'rebase' }, () => 'All changes recorded as worked in.')}>
-                Mark all as worked in
-              </Button>
-            </ButtonGroup>
-          ) : null}
         </Stack>
       ) : null}
 
@@ -256,26 +342,35 @@ function App() {
         <SourceList sources={data.sources} />
       </Stack>
 
-      <Stack space="space.100">
-        <Inline spread="space-between" alignBlock="center">
-          <Heading size="xsmall">Context receipts</Heading>
-          <Button appearance="subtle" onClick={() => setShowReceipts(!showReceipts)}>
-            {showReceipts ? 'Hide' : 'Show'}
-          </Button>
-        </Inline>
-        {showReceipts ? <ReceiptsTable sources={data.sources} /> : null}
-      </Stack>
+      <Drawer title="Context receipts" open={drawer === 'receipts'} onToggle={() => toggle('receipts')}>
+        <ReceiptsTable sources={data.sources} />
+      </Drawer>
+
+      <Drawer title="context.lock.json" open={drawer === 'lockfile'} onToggle={() => toggle('lockfile')}>
+        <CodeBlock language="json" text={JSON.stringify(data.lockfile, null, 2)} />
+      </Drawer>
+
+      <Drawer title="Event log" open={drawer === 'log'} onToggle={() => toggle('log')}>
+        <EventLog />
+      </Drawer>
+
+      <Drawer title="Agent guardrail" open={drawer === 'guardrail'} onToggle={() => toggle('guardrail')}>
+        <Text size="small">Paste this into CLAUDE.md, AGENTS.md or .cursorrules so coding agents pull context from ContextLock and check for changes before they commit.</Text>
+        <CodeBlock language="markdown" text={data.guardrail} shouldWrapLongLines />
+      </Drawer>
 
       {data.history?.length ? (
         <Stack space="space.075">
-          <Heading size="xsmall">Reviewed</Heading>
+          <Heading size="xsmall">Resolved</Heading>
           {data.history.slice(0, 5).map((change) => (
             <Inline key={change.id} space="space.075" alignBlock="center" shouldWrap>
-              <Lozenge appearance={change.status === 'rebased' ? 'success' : 'default'}>
-                {change.status === 'rebased' ? 'Worked in' : change.status === 'reverted' ? 'Reverted' : 'Not relevant'}
+              <Lozenge appearance={change.resolution === 'code-updated' ? 'success' : 'default'}>
+                {change.status === 'reverted' ? 'Reverted' : OUTCOME_LABEL[change.resolution] || change.status}
               </Lozenge>
               <Text size="small">{`${change.section} (${change.from || '?'} → ${change.to || '?'})`}</Text>
               {change.reviewedBy ? <User accountId={change.reviewedBy} /> : null}
+              {change.reviewNote ? <Text size="small" color="color.text.subtlest">{`“${change.reviewNote}”`}</Text> : null}
+              {change.resolutionRef ? <Text size="small" color="color.text.subtlest">{change.resolutionRef}</Text> : null}
             </Inline>
           ))}
         </Stack>
@@ -288,8 +383,8 @@ function App() {
         <Button isDisabled={busy} onClick={() => run('checkNow', {}, (r) => (r.warnings?.length ? `Checked, with ${r.warnings.length} source(s) not readable.` : 'Checked against the latest versions.'))}>
           Check now
         </Button>
-        <Button isDisabled={busy} appearance="subtle" onClick={() => run('markRead', {}, () => 'Receipt recorded: you have read the pinned context.')}>
-          I have read the context
+        <Button isDisabled={busy} appearance="subtle" onClick={() => run('markRead', {}, () => 'Acknowledged: you have a receipt for the pinned context.')}>
+          Acknowledge context
         </Button>
         <Button isDisabled={busy} appearance="subtle" onClick={() => run('resetLock', {}, () => 'Lock removed.')}>
           Reset lock

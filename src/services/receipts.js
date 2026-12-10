@@ -5,12 +5,16 @@ import { issueAccess, pageAccess } from './atlassian.js';
 import { WHOLE_KEY } from '../lib/drift.js';
 import { compactDiff, describeDiff, wordDiff } from '../lib/diff.js';
 import { truncate } from '../lib/text.js';
+import { buildLockfile } from '../lib/lockfile.js';
+import { recordEvents } from './ledger.js';
 
 /**
- * Context Receipts: a per-actor record of exactly which version of which
- * section each person, Rovo agent or coding agent built on. The context pack
- * hands an agent its context and writes receipts; the delta tells the same
- * agent later only what changed since its own last receipt.
+ * Context Receipts: verified agent reads and explicit human acknowledgements.
+ * An agent gets a receipt for every section ContextLock hands it (pack or
+ * delta); a person gets one when they acknowledge or resolve. ContextLock
+ * cannot see someone reading Confluence in another tab, so it never claims
+ * to. MCP is pull-based: agents call get-context-delta (the guardrail tells
+ * them when), nothing is pushed to them.
  */
 
 const PACK_TEXT_BUDGET = 60000;
@@ -53,6 +57,7 @@ async function ensureLock(issueKey, accountId) {
  */
 export async function getContextPack({ issueKey, readerName, readerKind = 'agent', accountId = null }) {
   const lock = await ensureLock(issueKey, accountId);
+  if (!lock) throw new Error(`Could not lock the context of ${issueKey}.`);
   const pins = (await repo.getPins(issueKey)).filter((pin) => pin.section_key !== WHOLE_KEY);
   const open = await repo.getDrift(issueKey, 'open');
   const refs = uniqueSources(pins);
@@ -112,9 +117,22 @@ export async function getContextPack({ issueKey, readerName, readerKind = 'agent
   });
 
   await repo.insertReceipts(receipts);
+  const { lockHash } = buildLockfile(lock, await repo.getPins(issueKey));
+  await recordEvents(issueKey, [
+    { type: 'CONTEXT_PACK_ISSUED', actorKind: readerKind, actorName: reader, accountId, at: now, data: { lockHash, sections: receipts.length, openChanges: open.length } },
+    ...receipts.map((r) => ({
+      type: 'CONTEXT_SECTION_RETRIEVED',
+      actorKind: readerKind,
+      actorName: reader,
+      accountId,
+      at: now,
+      data: { source: `${r.sourceType}:${r.sourceId}`, section: r.sectionKey, version: r.versionLabel, sha256: r.hash },
+    })),
+  ]);
 
   return {
     issueKey,
+    lockHash,
     summary: lock?.summary,
     lockedAt: lock ? new Date(Number(lock.locked_at)).toISOString() : null,
     reader,
@@ -203,6 +221,17 @@ export async function getContextDelta({ issueKey, readerName, readerKind = 'agen
   }
 
   await repo.insertReceipts(fresh);
+  await recordEvents(issueKey, [
+    { type: 'CONTEXT_DELTA_ISSUED', actorKind: readerKind, actorName: reader, accountId, at: now, data: { changed: changed.length } },
+    ...fresh.map((r) => ({
+      type: 'CONTEXT_SECTION_RETRIEVED',
+      actorKind: readerKind,
+      actorName: reader,
+      accountId,
+      at: now,
+      data: { source: `${r.sourceType}:${r.sourceId}`, section: r.sectionKey, version: r.versionLabel, sha256: r.hash },
+    })),
+  ]);
   const lastRead = Math.max(...receipts.map((r) => Number(r.read_at)));
   return {
     issueKey,
@@ -250,7 +279,7 @@ export async function getContextStatus(issueKey, { checkAccess = true, withText 
     return {
       type: ref.sourceType,
       id: ref.sourceId,
-      title: restricted ? 'Restricted source' : first.source_title,
+      title: restricted ? 'Cannot read (no access)' : first.source_title,
       link: restricted ? null : first.source_link,
       relation: first.relation,
       restricted,
@@ -260,7 +289,7 @@ export async function getContextStatus(issueKey, { checkAccess = true, withText 
         .filter((pin) => pin.section_key !== WHOLE_KEY)
         .map((pin) => ({
           key: pin.section_key,
-          title: restricted ? 'Restricted section' : pin.section_title,
+          title: restricted ? 'Cannot read' : pin.section_title,
           version: pin.version_label,
           openDrift: drift.some(
             (d) => d.status === 'open' && d.source_id === pin.source_id && d.source_type === pin.source_type && d.section_key === pin.section_key,
@@ -300,6 +329,9 @@ export async function getContextStatus(issueKey, { checkAccess = true, withText 
         changedBy: d.changed_by,
         afterDone: Boolean(Number(d.after_done)),
         detectedAt: Number(d.detected_at),
+        markers: d.change_markers ? String(d.change_markers).split(',') : [],
+        resolution: d.resolution,
+        resolutionRef: d.resolution_ref,
         reviewedBy: d.reviewed_by,
         reviewNote: d.review_note,
         reviewedAt: d.reviewed_at ? Number(d.reviewed_at) : null,
@@ -311,9 +343,16 @@ export async function getContextStatus(issueKey, { checkAccess = true, withText 
     });
 
   const openChanges = changes.filter((c) => c.status === 'open');
+  const material = openChanges.filter((c) => c.severity === 'material').length;
+  const { lockHash, lockfile } = buildLockfile(lock, pins);
   return {
     issueKey,
     locked: true,
+    lockHash,
+    lockfile,
+    doneReadiness: material
+      ? { ready: false, label: `Blocked (${material} unresolved material change${material > 1 ? 's' : ''})` }
+      : { ready: true, label: 'Ready' },
     state: lock.state,
     lockedAt: Number(lock.locked_at),
     lockedBy: lock.locked_by,
@@ -325,13 +364,13 @@ export async function getContextStatus(issueKey, { checkAccess = true, withText 
       sources: sources.length,
       sections: sources.reduce((n, s) => n + s.sections.length, 0),
       open: openChanges.length,
-      material: openChanges.filter((c) => c.severity === 'material').length,
+      material,
       agentReaders: new Set(receipts.filter((r) => r.reader_kind === 'agent').map((r) => r.reader_name)).size,
     },
   };
 }
 
-/** Records that a person has read the current context of a work item. */
+/** A person explicitly acknowledges the pinned context of a work item. */
 export async function markRead({ issueKey, accountId }) {
   const pins = (await repo.getPins(issueKey)).filter((pin) => pin.section_key !== WHOLE_KEY);
   const now = Date.now();
@@ -345,10 +384,15 @@ export async function markRead({ issueKey, accountId }) {
       versionLabel: pin.version_label,
       hash: pin.content_hash,
       readerKind: 'human',
-      readerName: 'Read in panel',
+      readerName: 'Acknowledged',
       accountId,
       now,
     })),
   );
-  return { receipts: pins.length };
+  const lock = await repo.getLock(issueKey);
+  const { lockHash } = buildLockfile(lock, await repo.getPins(issueKey));
+  await recordEvents(issueKey, [
+    { type: 'CONTEXT_ACKNOWLEDGED', actorKind: 'human', accountId, at: now, data: { lockHash, sections: pins.length } },
+  ]);
+  return { receipts: pins.length, lockHash };
 }

@@ -48,13 +48,36 @@ test('word diff and description', () => {
   assert.ok(compactDiff(ops).length >= 3);
 });
 
-test('classifies material and minor changes', () => {
-  assert.equal(classifyChange('MODIFIED', 'Refund within 30 days.', 'Refund within 14 days.').severity, 'material');
-  assert.equal(classifyChange('MODIFIED', 'Customers may cancel.', 'Customers must not cancel.').severity, 'material');
-  assert.equal(classifyChange('MODIFIED', 'Send the reciept by email.', 'Send the receipt by email.').severity, 'minor');
-  assert.equal(classifyChange('MODIFIED', 'Send the receipt by email', 'Send the receipt by email.').severity, 'minor');
-  assert.equal(classifyChange('MODIFIED', 'Ship with a courier.', 'Ship with the national postal service and track every parcel.').severity, 'material');
+test('every wording change is material; only formatting, case and punctuation are cosmetic', () => {
+  const c = (a, b) => classifyChange('MODIFIED', a, b);
+  assert.equal(c('Refund within 30 days.', 'Refund within 14 days.').severity, 'material');
+  assert.equal(c('Refunds are allowed for digital goods', 'Refunds are not allowed for digital goods').severity, 'material');
+  assert.deepEqual(c('Refunds are allowed', 'Refunds are not allowed').markers, ['negation']);
+  assert.equal(c('Customers may cancel.', 'Customers must cancel.').severity, 'material');
+  assert.equal(c('Send the reciept by email.', 'Send the receipt by email.').severity, 'material');
+  assert.equal(c('Send the receipt by email', 'send the receipt by email.').severity, 'cosmetic');
+  assert.equal(c('Fee is 2%', 'Fee is 2').severity, 'material');
+  assert.equal(c('Pay $30', 'Pay €30').severity, 'material');
+  assert.equal(c('Hold 1,000 EUR', 'Hold 1000 EUR').severity, 'material');
   assert.equal(classifyChange('REMOVED', 'x', '').severity, 'material');
+  assert.equal(classifyChange('ADDED', '', 'x').severity, 'material');
+});
+
+test('explicit section ids survive renames and moves', () => {
+  const v1 = storageToSections('<h2>REF-01 Refund window</h2><p>Within 30 days.</p>');
+  assert.equal(v1[0].key, 'id:ref-01');
+  const pins = pinsFor(v1, false);
+  const renamed = storageToSections('<h1>Policies</h1><h2>REF-01 Refund period</h2><p>Within 30 days.</p>');
+  const { changes } = computeDrift(pins, renamed);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].changeType, 'RENAMED');
+});
+
+test('a renamed heading without an id is matched by its unchanged text', () => {
+  const pins = pinsFor(v1, false);
+  const renamed = storageToSections('<h2>Refund policy</h2><p>Refund within 30 days of delivery.</p><h2>Receipts</h2><p>Email within one minute.</p>');
+  const { changes } = computeDrift(pins, renamed);
+  assert.deepEqual(changes.map((c) => c.changeType), ['RENAMED']);
 });
 
 test('freshness', () => {

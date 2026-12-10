@@ -1,5 +1,6 @@
 import { getContextDelta, getContextPack, getContextStatus, findImpactedWork } from '../services/receipts.js';
-import { reviewDrift } from '../services/detect.js';
+import { resolveDrift } from '../services/detect.js';
+import { verifyLog } from '../services/ledger.js';
 import { addComment, getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
 
 /**
@@ -53,7 +54,8 @@ export async function getContextStatusAction(payload) {
       state: status.state === 'closed' ? 'done' : 'in progress',
       lockedAt: new Date(status.lockedAt).toISOString(),
       counts: status.counts,
-      doneBlocked: status.counts.material > 0,
+      lockHash: status.lockHash,
+      doneReadiness: status.doneReadiness.label,
       sources: status.sources.map((s) => ({ title: s.title, relation: s.relation, pinnedVersion: s.pinnedVersion, sections: s.sections.length })),
       openChanges: status.openChanges.map((c) => ({
         id: c.id,
@@ -65,6 +67,7 @@ export async function getContextStatusAction(payload) {
         from: c.from,
         to: c.to,
         change: c.summary,
+        markers: c.markers,
         addedText: c.addedText || undefined,
         readersWhoSawOldVersion: c.staleReaders,
         afterDone: c.afterDone,
@@ -88,16 +91,23 @@ export async function findImpactedWorkAction(payload) {
   }
 }
 
-export async function reviewChangeAction(payload, context) {
+export async function resolveChangeAction(payload, context) {
   return withIssue(payload, async (issueKey) => {
-    const decision = String(payload?.decision || '').toLowerCase();
-    if (!['rebase', 'dismiss'].includes(decision)) return { error: 'decision must be "rebase" (work updated) or "dismiss" (not relevant).' };
+    const outcome = String(payload?.outcome || '').toLowerCase().trim();
     const ids = String(payload?.changeIds || '')
       .split(/[\s,]+/)
       .filter((id) => /^\d+$/.test(id));
-    const result = await reviewDrift({ issueKey, driftIds: ids, decision, note: payload?.note || 'Reviewed with the Context Steward agent', accountId: accountIdOf(context) });
-    return { issueKey, ...result };
+    try {
+      const result = await resolveDrift({ issueKey, driftIds: ids, outcome, note: payload?.note, ref: payload?.ref || null, accountId: accountIdOf(context) });
+      return { issueKey, ...result };
+    } catch (error) {
+      return { error: error.message };
+    }
   });
+}
+
+export async function verifyLogAction(payload) {
+  return withIssue(payload, (issueKey) => verifyLog(issueKey));
 }
 
 export async function postContextCommentAction(payload) {

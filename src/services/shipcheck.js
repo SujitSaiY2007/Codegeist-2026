@@ -49,7 +49,7 @@ export async function getShipCheck(projectKey) {
       freshness: state,
       openChanges: Number(d.open_drift || 0),
       materialChanges: Number(d.open_material || 0),
-      reviewed: Number(d.rebased || 0) + Number(d.dismissed || 0),
+      resolved: Number(d.resolved || 0),
       readers: Number(receiptsBy.get(issue.key)?.readers || 0),
     };
   });

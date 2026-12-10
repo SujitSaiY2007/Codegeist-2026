@@ -8,7 +8,7 @@ export const WHOLE_KEY = '__whole__';
 export function issueSections(issue) {
   const summary = normalizeText(issue?.fields?.summary || '');
   const sections = [
-    { key: 'summary', title: 'Summary', path: 'Summary', level: 0, anchor: 'summary', text: summary, hash: hashText(`Summary\n${summary}`) },
+    { key: 'summary', title: 'Summary', path: 'Summary', level: 0, anchor: 'summary', text: summary, hash: hashText(`Summary\n${summary}`), bodyHash: hashText(summary) },
   ];
   return sections.concat(adfToSections(issue?.fields?.description));
 }
@@ -32,20 +32,44 @@ export function computeDrift(pins, liveSections) {
   const changes = [];
   const unchanged = [];
 
+  // Pass 1: the same key (explicit id or heading path).
+  const pending = [];
   for (const pin of sectionPins) {
-    let section = byKey.get(pin.section_key);
-    if (!section || matched.has(section.key)) {
-      // The heading may have moved under another parent: match on its title.
-      const wanted = slugify(pin.section_title);
-      section = liveSections.find((candidate) => !matched.has(candidate.key) && candidate.anchor === wanted);
+    const section = byKey.get(pin.section_key);
+    if (section && !matched.has(section.key)) {
+      matched.add(section.key);
+      pending.push({ pin, section });
+    } else {
+      pending.push({ pin, section: null });
     }
+  }
+
+  // Pass 2: a heading that moved under another parent keeps its title.
+  // Pass 3: a renamed heading keeps its text, so match on the unchanged body.
+  for (const entry of pending) {
+    if (entry.section) continue;
+    const titleSlug = slugify(String(entry.pin.section_title || '').split(' › ').pop());
+    let section = liveSections.find((candidate) => !matched.has(candidate.key) && candidate.anchor === titleSlug);
+    if (!section && entry.pin.content_text) {
+      const body = hashText(entry.pin.content_text);
+      section = liveSections.find((candidate) => !matched.has(candidate.key) && candidate.bodyHash === body);
+    }
+    if (section) {
+      matched.add(section.key);
+      entry.section = section;
+    }
+  }
+
+  for (const { pin, section } of pending) {
     if (!section) {
       changes.push({ changeType: 'REMOVED', pin, section: null });
-      continue;
+    } else if (section.hash === pin.content_hash) {
+      unchanged.push({ pin, section });
+    } else if (pin.content_text !== undefined && hashText(pin.content_text) === section.bodyHash) {
+      changes.push({ changeType: 'RENAMED', pin, section });
+    } else {
+      changes.push({ changeType: 'MODIFIED', pin, section });
     }
-    matched.add(section.key);
-    if (section.hash !== pin.content_hash) changes.push({ changeType: 'MODIFIED', pin, section });
-    else unchanged.push({ pin, section });
   }
 
   if (pinnedWhole) {

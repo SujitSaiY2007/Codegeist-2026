@@ -70,13 +70,70 @@ function Release({ release }) {
               { key: 'context', content: <FreshnessLozenge freshness={item.freshness} /> },
               {
                 key: 'changes',
-                content: <Text size="small">{item.openChanges ? `${item.materialChanges} material, ${item.openChanges - item.materialChanges} minor` : '–'}</Text>,
+                content: <Text size="small">{item.openChanges ? `${item.materialChanges} material, ${item.openChanges - item.materialChanges} cosmetic` : '–'}</Text>,
               },
               { key: 'readers', content: <Text size="small">{item.readers || '–'}</Text> },
               { key: 'assignee', content: item.assignee ? <User accountId={item.assignee} /> : <Text size="small">Unassigned</Text> },
             ],
           }))}
         />
+      </Stack>
+    </Box>
+  );
+}
+
+function Evaluation() {
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setResult(await invoke('runEvaluation', {}));
+    } catch (e) {
+      setError(e.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const describe = (map) => {
+    const entries = Object.entries(map);
+    return entries.length ? entries.map(([key, severity]) => `${key} ${severity}`).join(', ') : 'nothing flagged';
+  };
+  return (
+    <Box xcss={cardStyle}>
+      <Stack space="space.150">
+        <Inline spread="space-between" alignBlock="center" shouldWrap>
+          <Stack space="space.050">
+            <Heading size="small">Evaluation set</Heading>
+            <Text size="small" color="color.text.subtle">
+              Ten work items pinned to different sections of the sample spec, and twelve scripted edits: numbers, negations, may to must, a table row, a deletion, a rename, three cosmetic edits and an unpinned one. Each must flag exactly the right work with the right severity.
+            </Text>
+          </Stack>
+          <Button isDisabled={busy} onClick={run}>
+            Run evaluation
+          </Button>
+        </Inline>
+        <ErrorBox error={error} />
+        {result ? (
+          <Stack space="space.100">
+            <Lozenge appearance={result.passed === result.edits ? 'success' : 'removed'}>{`${result.passed} of ${result.edits} edits as expected`}</Lozenge>
+            <DynamicTable
+              head={{ cells: [{ key: 'id', content: 'Edit' }, { key: 'kind', content: 'Kind' }, { key: 'what', content: 'Change' }, { key: 'flagged', content: 'Flagged' }, { key: 'pass', content: 'Result' }] }}
+              rows={result.results.map((r) => ({
+                key: r.id,
+                cells: [
+                  { key: 'id', content: <Text size="small">{r.id}</Text> },
+                  { key: 'kind', content: <Text size="small">{r.kind}</Text> },
+                  { key: 'what', content: <Text size="small">{r.description}</Text> },
+                  { key: 'flagged', content: <Text size="small">{describe(r.actual)}</Text> },
+                  { key: 'pass', content: r.pass ? <Lozenge appearance="success">Pass</Lozenge> : <Lozenge appearance="removed">{`Fail: ${r.mismatches.join(', ')}`}</Lozenge> },
+                ],
+              }))}
+            />
+          </Stack>
+        ) : null}
       </Stack>
     </Box>
   );
@@ -132,7 +189,7 @@ function App() {
       {data && !hasLocks ? (
         <SectionMessage title="See ContextLock in two minutes" appearance="discovery">
           <Text>
-            Create a sample: a checkout spec page in Confluence and three work items in this project that depend on different sections of it. Two start right away, so their context is locked. Then change the spec and watch the right items, and only those, turn amber.
+            Create a sample: a checkout spec page in Confluence and three work items in this project that depend on different sections of it. Two start right away, so their context is locked. Then change the spec (refund window 30 to 14 days) and watch the right items, and only those, turn amber.
           </Text>
         </SectionMessage>
       ) : null}
@@ -155,6 +212,8 @@ function App() {
       {data?.releases?.map((release) => (
         <Release key={release.id} release={release} />
       ))}
+
+      <Evaluation />
     </Stack>
   );
 }

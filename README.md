@@ -1,6 +1,6 @@
 # ContextLock
 
-**Context receipts for Jira work.** ContextLock pins the exact version of every piece of context a work item is built on, records which person or AI agent read which version, and tells each of them, precisely, what changed since.
+**Context receipts for Jira work.** ContextLock is a lockfile for knowledge: it pins the exact version and SHA-256 of every section of context a work item is built on, keeps a tamper-evident record of which agent pulled which version and which person acknowledged it, and tells each of them precisely what changed since.
 
 > PAY-142 was built against version 3 of the checkout spec. The spec is on version 5. Nobody told the developer, or the coding agent that wrote half the code.
 
@@ -10,13 +10,15 @@ Built on Atlassian Forge for [Codegeist 2026](https://codegeist2026.devpost.com/
 
 | | |
 |---|---|
-| **Lock** | When a work item moves to In Progress, ContextLock pins every section of the Confluence pages it links (or only the linked heading, for `#anchor` links), its parent epic, its linked work items and its acceptance criteria: version, content hash and text, in Forge SQL. |
-| **Context Receipts** | Every read is recorded per actor: the person who started the work, a Rovo agent, or a coding agent such as Claude Code or Cursor calling the MCP tools. Each receipt says which version of which section that reader built on. |
-| **Detect** | A Confluence page edit (or a Jira edit to a pinned epic or linked item) is diffed section by section against every lock that pins it. Only sections a work item actually depends on raise a change, and each change is classified as **material** (numbers, obligations, negations, new or removed rules) or **minor** (wording, typos). |
-| **Re-sync agents** | `get-context-delta` returns only what changed since *this* agent's last receipt, with a word diff against the exact version it read. Agents call it before finishing, so they catch changes made while they worked. |
-| **Gate** | A Jira workflow validator blocks Done while a material change is unreviewed. A reviewer marks each change *Work updated* (rebase) or *Not relevant* (dismiss); both move the pin and keep the audit trail. |
+| **Lock** | When a work item moves to In Progress, ContextLock pins every section of the Confluence pages it links (or only the linked heading, for `#anchor` links), its parent epic, its linked work items and its acceptance criteria: version, SHA-256 and text, in Forge SQL. The result is a deterministic `context.lock.json` with a lock hash. |
+| **Context Receipts** | Verified agent reads plus explicit human acknowledgements. An agent gets a receipt for every section ContextLock hands it through `get-context-pack` or `get-context-delta`; a person gets one by acknowledging or resolving. ContextLock does not claim to see people reading Confluence in another tab. |
+| **Event log** | Every lock, pack, retrieval, acknowledgement, detected change, resolution and rebase is an event that stores the SHA-256 of the previous one. **Verify log** recomputes the chain and shows any event that was changed, reordered or removed. Tamper-evident, not signed. |
+| **Detect** | A Confluence edit (or a Jira edit to a pinned epic or linked item) is diffed section by section against every lock that pins it. Sections keep their identity through an explicit heading id (such as `REF-01`), else the heading path; renames are matched by unchanged text. **Every wording change is material.** Only whitespace, case, formatting and punctuation outside numbers are cosmetic. Negations, numbers, dates and obligations are shown as markers that explain the change, never used to pass it. |
+| **Re-sync agents** | MCP is pull-based. `get-context-delta` returns only what changed since that agent's own last receipt, with a word diff against the exact version it read. The **agent guardrail** (four lines for `CLAUDE.md`, `AGENTS.md` or `.cursorrules`) tells the agent to pull context from ContextLock and to call the delta before every commit or pull request. |
+| **Resolve and gate** | Each change is resolved with an outcome (code updated, no change needed, not relevant), a required note and an optional pull request or test reference; the lock is then rebased to the new version. Both are logged. The panel shows **Done readiness**, and the Jira workflow validator enforces the same check on the transition to Done. |
 | **Ship check** | A project page lists every release with each item's context freshness, and flags work that **shipped on context that changed afterwards**. |
-| **Explain** | The **Context Steward** Rovo agent explains what changed, who built on the old version, and what to redo, and can post that as a comment. |
+| **Evaluation set** | Ten work items and twelve scripted edits (two numbers, two negations, may to must, a table row, a deletion, a rename, three cosmetic edits, one unpinned edit), run as unit tests and as a scorecard on Ship check. |
+| **Explain** | The **Context Steward** Rovo agent explains what changed, who built on the old version, and what to redo; it can post that as a comment, record a resolution, and verify the log. |
 
 ## Architecture
 
@@ -27,18 +29,18 @@ In Progress ──────────┘        (always re-read live,      
                                 idempotent)                  ├─ Ship check project page
                                │                             ├─ Done validator
                                ▼                             └─ Rovo agent + MCP tools
-                     Forge SQL: cl_lock, cl_pin,
-                     cl_drift, cl_receipt
+                     Forge SQL: cl_lock, cl_pin, cl_drift,
+                     cl_receipt, cl_event (hash chain)
 ```
 
-- `src/lib/` is pure and unit-tested: storage-format and ADF section splitting, hashing, link parsing (including tiny links and heading anchors), LCS word diff, material/minor classification, drift computation.
-- `src/services/` holds lock capture, detection and review, receipts (pack, delta, impact, status), Ship check and the one-click sample.
+- `src/lib/` is pure and unit-tested: storage-format and ADF section splitting with explicit section ids, hashing, link parsing (including tiny links and heading anchors), LCS word diff, material/cosmetic classification, drift computation, the event hash chain, the lockfile and the evaluation set.
+- `src/services/` holds lock capture, detection and resolution, the event log, receipts (pack, delta, impact, status), Ship check and the one-click sample.
 - `src/handlers/` maps Forge entry points (triggers, validator, resolvers, Rovo actions) onto the services.
 - Everything runs on Atlassian: Forge functions, Forge SQL, Rovo. No egress, no external LLM, no API keys.
 
 ### Forge modules
 
-`jira:issuePanel`, `jira:projectPage`, `confluence:contentBylineItem`, `jira:workflowValidator`, `trigger` (Jira issue updated, Confluence page updated, live-doc snapshot and publish, app installed), `scheduledTrigger` (5-minute sweep, migrations), `sql`, `rovo:agent`, `action` x6, `rovo:mcp` (4 tools).
+`jira:issuePanel`, `jira:projectPage`, `confluence:contentBylineItem`, `jira:workflowValidator`, `trigger` (Jira issue updated, Confluence page updated, live-doc snapshot and publish, app installed), `scheduledTrigger` (5-minute sweep, migrations), `sql`, `rovo:agent`, `action` x7, `rovo:mcp` (5 tools).
 
 The app is Jira-required and Confluence-optional (`app.compatibility`), so one installation, and one Forge SQL store, serves both products.
 
@@ -61,6 +63,7 @@ npm install
 npm test                             # unit tests for the pure core
 forge register                       # first time only: writes your app id into manifest.yml
 forge lint
+forge eligibility                    # checks Runs on Atlassian eligibility
 forge deploy
 forge install --demo-site -p Jira
 forge install --demo-site -p Confluence
@@ -75,18 +78,20 @@ After changing scopes or modules, run `forge deploy` then `forge install --demo-
 1. Open any company-managed Jira project, then **Apps → ContextLock Ship check** and select **Create sample**. It creates a "Checkout spec" page in your first Confluence space and three work items: one depends on the whole spec, one only on its *Refunds* section, one only on *Receipts*. The first two start right away, so their context is locked.
 2. Open one of the started items. The **ContextLock** panel lists what it was built on.
 3. Back on Ship check, select **Change the sample spec**: the refund window changes from 30 to 14 days. The two items that depend on *Refunds* turn amber; the *Receipts* item does not.
-4. Open an amber item: the panel shows the word diff (30 → 14), classifies it as material, and names who built on the old version.
+4. Open an amber item: **Done readiness: Blocked**, the word diff (30 → 14), the "number" marker, and who built on the old version. Open **context.lock.json** and **Event log** (with chain verification) in the panel.
 5. Ask Rovo, with the **Context Steward** agent: "What changed in the context of this work item?"
-6. Optional, to see the gate: in the project's workflow, add the **ContextLock - context reviewed** validator to the transition to Done. Moving the amber item to Done is then blocked until the change is reviewed in the panel.
+6. Select **Resolve**, choose an outcome and add a note: the lock rebases and Done readiness turns Ready.
+7. On Ship check, select **Run evaluation** to see the 12 scripted edits score 12 of 12.
+8. Optional, to have Jira enforce the gate: in a company-managed project's workflow, add the **ContextLock - context reviewed** validator to the transition to Done.
 
 ## Connect a coding agent (MCP)
 
-A site admin enables external access in **Atlassian Administration → Apps → Sites → (site) → Connected apps → ContextLock**. The MCP endpoint is `https://mcp.atlassian.com/forge/<app id>` (the UUID after `ari:cloud:ecosystem::app/` in `manifest.yml`). Tools: `get-context-pack`, `get-context-delta`, `get-context-status`, `find-impacted-work`.
+A site admin enables external access in **Atlassian Administration → Apps → Sites → (site) → Connected apps → ContextLock**. The MCP endpoint is `https://mcp.atlassian.com/forge/<app id>` (the UUID after `ari:cloud:ecosystem::app/` in `manifest.yml`). Tools: `get-context-pack`, `get-context-delta`, `get-context-status`, `find-impacted-work`, `verify-context-log`. Copy the **Agent guardrail** from the issue panel into your repo so the agent knows to use them.
 
 ## Status and known limits
 
 - `rovo:mcp` is a Preview module. From 5 Jan 2027, apps with `rovo:mcp` must declare `app.rovo` metadata; Forge CLI 16.1.0 still rejects that field, so it is ready but commented out in `manifest.yml`.
-- `jira:workflowValidator` must be added to a workflow by an admin; the panel shows the blocked state either way.
+- `jira:workflowValidator` is Preview, works in company-managed projects, and must be added to a workflow by an admin. The panel's Done readiness shows the same check either way.
 - Confluence live docs emit `snapshotted` at the end of an edit session rather than on every keystroke, so changes appear when the session ends. The 5-minute sweep and **Check now** cover late or missing events.
 
 ## Licence

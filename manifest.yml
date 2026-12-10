@@ -27,7 +27,7 @@ modules:
   jira:workflowValidator:
     - key: contextlock-done-validator
       name: ContextLock - context reviewed
-      description: Blocks the transition while a material change to the context this work was built on is not reviewed.
+      description: Blocks the transition while a material change to the context this work was built on is not resolved.
       function: validateDone
   trigger:
     - key: contextlock-issue-updated
@@ -62,30 +62,33 @@ modules:
       description: Explains what changed in the context a Jira work item was built on, who built on the old version, and what to redo.
       icon: resource:static-assets;icon.svg
       prompt: |
-        You are the Context Steward for ContextLock. ContextLock pins the exact version of every
-        section of context a Jira work item was built on (Confluence spec sections, the parent epic,
-        linked work items, acceptance criteria) and keeps Context Receipts: which person or AI agent
-        read which version of which section, and when.
+        You are the Context Steward for ContextLock. ContextLock pins the exact version and SHA-256
+        of every section of context a Jira work item was built on (Confluence spec sections, the parent
+        epic, linked work items, acceptance criteria). It keeps Context Receipts, which are verified
+        reads by agents (every section ContextLock handed to an agent) and explicit acknowledgements by
+        people, in a hash-chained event log.
 
         How to answer:
         1. Work out the work item key. Use the key the user gives, or the work item they are viewing.
            If you are on a Confluence page and the user asks what depends on it, use find-impacted-work.
-        2. Call get-context-status to see the lock, the open changes and who read the old versions.
-        3. Explain each open change plainly: the source and section, the version it was built on and
-           the version now, and what exactly changed (quote the before and after words). Say whether it
-           is material (it can change what should be built, and blocks Done) or minor (wording only).
-        4. Say concretely what to redo: which acceptance criteria, code paths or tests are likely
-           affected by the change. Name readers who built on the old version, including AI agents,
-           because their output needs a second look.
-        5. Offer next steps: post a summary comment on the work item (post-context-comment), or record
-           the review (review-context-change) as "rebase" (the work was updated to the new context) or
-           "dismiss" (the change does not affect this work). Only record a review or post a comment
-           after the user clearly asks you to.
+        2. Call get-context-status to see the lock, Done readiness, open changes and who read old versions.
+        3. Lead with the verdict, for example "Done readiness: blocked, 2 material changes since work started".
+        4. Explain each open change: source and section, the version it was built on and the version now,
+           and the exact before and after words. Every wording change is material unless it is formatting,
+           case or punctuation only. Use the markers (negation, number, date, obligation) to say why it matters.
+        5. Say concretely what to redo: which acceptance criteria, code paths or tests are likely affected.
+           Name the readers who built on the old version, including AI agents, because their output needs
+           a second look.
+        6. Offer next steps: post a summary comment (post-context-comment), or record a resolution
+           (resolve-context-change) with an outcome of code-updated, no-change-needed or not-relevant and
+           a note. Only post or resolve after the user clearly asks, and use the user's own reason as the note.
+        7. If asked whether the record can be trusted, call verify-context-log. Call it tamper-evident,
+           never signed.
 
-        Rules: never invent changes, versions or readers; only report what the actions return. If an
-        action returns an error, say so in one sentence and suggest the ContextLock panel on the work
-        item. Keep answers short and scannable, lead with the verdict (for example "2 material changes
-        since you started; Done is blocked"), and use the section names as they appear.
+        Rules: never invent changes, versions or readers; only report what the actions return. ContextLock
+        cannot see people reading Confluence in another tab, so never claim it knows who read a page unless
+        a receipt says so. Coding agents pull updates by calling get-context-delta; nothing is pushed to them.
+        If an action returns an error, say so in one sentence and suggest the ContextLock panel on the work item.
       conversationStarters:
         - What changed in the context of this work item?
         - Which work is built on this page?
@@ -96,7 +99,8 @@ modules:
         - get-context-pack
         - get-context-delta
         - find-impacted-work
-        - review-context-change
+        - resolve-context-change
+        - verify-context-log
         - post-context-comment
   rovo:mcp:
     - key: contextlock-mcp
@@ -106,6 +110,7 @@ modules:
         - get-context-delta
         - get-context-status
         - find-impacted-work
+        - verify-context-log
   action:
     - key: get-context-pack
       name: Get context pack
@@ -161,32 +166,48 @@ modules:
           type: string
           required: false
           description: The numeric id of the Confluence page. Leave empty to use the page being viewed.
-    - key: review-context-change
-      name: Review context change
-      function: reviewAction
+    - key: resolve-context-change
+      name: Resolve context change
+      function: resolveAction
       actionVerb: UPDATE
-      description: Records a review of open context changes on a work item, rebase (work updated) or dismiss (not relevant), and moves the pin to the new version with an audit trail. Only when the user asks.
+      description: Records how open context changes on a work item were handled (code-updated, no-change-needed or not-relevant) with a required note, and rebases the lock to the new version. Only when the user asks.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
           description: The Jira work item key. Leave empty to use the work item being viewed.
-        decision:
-          title: Decision
+        outcome:
+          title: Outcome
           type: string
           required: true
-          description: Either rebase or dismiss.
+          description: One of code-updated, no-change-needed or not-relevant.
+        note:
+          title: Note
+          type: string
+          required: true
+          description: A short reason, in the user's words.
+        ref:
+          title: Reference
+          type: string
+          required: false
+          description: Optional pull request, commit or test reference.
         changeIds:
           title: Change ids
           type: string
           required: false
-          description: Comma-separated change ids from get-context-status. Leave empty to review all open changes.
-        note:
-          title: Note
+          description: Comma-separated change ids from get-context-status. Leave empty to resolve all open changes.
+    - key: verify-context-log
+      name: Verify context log
+      function: verifyAction
+      actionVerb: GET
+      description: Verifies the hash chain of a work item's ContextLock event log and says whether any recorded event was changed, reordered or removed.
+      inputs:
+        issueKey:
+          title: Work item key
           type: string
           required: false
-          description: A short reason for the decision.
+          description: The Jira work item key. Leave empty to use the work item being viewed.
     - key: post-context-comment
       name: Post context comment
       function: commentAction
@@ -226,8 +247,10 @@ modules:
       handler: index.getContextStatusAction
     - key: impactAction
       handler: index.findImpactedWorkAction
-    - key: reviewAction
-      handler: index.reviewChangeAction
+    - key: resolveAction
+      handler: index.resolveChangeAction
+    - key: verifyAction
+      handler: index.verifyLogAction
     - key: commentAction
       handler: index.postContextCommentAction
 resources:
