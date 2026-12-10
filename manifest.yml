@@ -1,0 +1,270 @@
+modules:
+  jira:issuePanel:
+    - key: contextlock-issue-panel
+      resource: issue-panel
+      resolver:
+        function: resolver
+      render: native
+      title: ContextLock
+      icon: resource:static-assets;icon.svg
+  jira:projectPage:
+    - key: contextlock-ship-check
+      resource: ship-check
+      resolver:
+        function: resolver
+      render: native
+      title: ContextLock Ship check
+      icon: resource:static-assets;icon.svg
+  confluence:contentBylineItem:
+    - key: contextlock-byline
+      resource: byline
+      resolver:
+        function: resolver
+      render: native
+      title: ContextLock
+      tooltip: Work items built on this page
+      icon: resource:static-assets;icon.svg
+  jira:workflowValidator:
+    - key: contextlock-done-validator
+      name: ContextLock - context reviewed
+      description: Blocks the transition while a material change to the context this work was built on is not reviewed.
+      function: validateDone
+  trigger:
+    - key: contextlock-issue-updated
+      function: onIssueUpdated
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+    - key: contextlock-page-updated
+      function: onPageUpdated
+      events:
+        - avi:confluence:updated:page
+        - avi:confluence:snapshotted:page
+        - avi:confluence:published:page
+    - key: contextlock-installed
+      function: onInstalled
+      events:
+        - avi:forge:installed:app
+  scheduledTrigger:
+    - key: contextlock-sweep
+      function: onSweep
+      interval: fiveMinute
+    - key: contextlock-migrations
+      function: runMigrations
+      interval: hour
+  sql:
+    - key: main
+      engine: mysql
+  rovo:agent:
+    - key: context-steward
+      name: Context Steward
+      description: Explains what changed in the context a Jira work item was built on, who built on the old version, and what to redo.
+      icon: resource:static-assets;icon.svg
+      prompt: |
+        You are the Context Steward for ContextLock. ContextLock pins the exact version of every
+        section of context a Jira work item was built on (Confluence spec sections, the parent epic,
+        linked work items, acceptance criteria) and keeps Context Receipts: which person or AI agent
+        read which version of which section, and when.
+
+        How to answer:
+        1. Work out the work item key. Use the key the user gives, or the work item they are viewing.
+           If you are on a Confluence page and the user asks what depends on it, use find-impacted-work.
+        2. Call get-context-status to see the lock, the open changes and who read the old versions.
+        3. Explain each open change plainly: the source and section, the version it was built on and
+           the version now, and what exactly changed (quote the before and after words). Say whether it
+           is material (it can change what should be built, and blocks Done) or minor (wording only).
+        4. Say concretely what to redo: which acceptance criteria, code paths or tests are likely
+           affected by the change. Name readers who built on the old version, including AI agents,
+           because their output needs a second look.
+        5. Offer next steps: post a summary comment on the work item (post-context-comment), or record
+           the review (review-context-change) as "rebase" (the work was updated to the new context) or
+           "dismiss" (the change does not affect this work). Only record a review or post a comment
+           after the user clearly asks you to.
+
+        Rules: never invent changes, versions or readers; only report what the actions return. If an
+        action returns an error, say so in one sentence and suggest the ContextLock panel on the work
+        item. Keep answers short and scannable, lead with the verdict (for example "2 material changes
+        since you started; Done is blocked"), and use the section names as they appear.
+      conversationStarters:
+        - What changed in the context of this work item?
+        - Which work is built on this page?
+        - Who built on an outdated version of the spec?
+        - Draft a comment that explains what to redo
+      actions:
+        - get-context-status
+        - get-context-pack
+        - get-context-delta
+        - find-impacted-work
+        - review-context-change
+        - post-context-comment
+  rovo:mcp:
+    - key: contextlock-mcp
+      name: ContextLock
+      tools:
+        - get-context-pack
+        - get-context-delta
+        - get-context-status
+        - find-impacted-work
+  action:
+    - key: get-context-pack
+      name: Get context pack
+      function: packAction
+      actionVerb: GET
+      description: Returns the spec sections, epic, linked items and acceptance criteria a Jira work item is built on, flags sections changed since work started, and records a Context Receipt per section. Call before coding.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: The name of the calling agent or tool, such as Claude Code, Cursor or Rovo. Used to keep this agent's receipts apart from others.
+    - key: get-context-delta
+      name: Get context delta
+      function: deltaAction
+      actionVerb: GET
+      description: Returns only the context sections that changed since this agent's last Context Receipt for a work item, with a word diff against the version it read. Call before finishing or opening a pull request.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: The same agent name used with get-context-pack.
+    - key: get-context-status
+      name: Get context status
+      function: statusAction
+      actionVerb: GET
+      description: Returns a work item's context lock, open changes with before and after text, whether each is material or minor, whether Done is blocked, and which people or agents built on an old version.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+    - key: find-impacted-work
+      name: Find impacted work
+      function: impactAction
+      actionVerb: GET
+      description: Lists every work item built on a Confluence page, with the version each pinned and its unreviewed changes. Use it to see the blast radius of a spec change.
+      inputs:
+        pageId:
+          title: Confluence page id
+          type: string
+          required: false
+          description: The numeric id of the Confluence page. Leave empty to use the page being viewed.
+    - key: review-context-change
+      name: Review context change
+      function: reviewAction
+      actionVerb: UPDATE
+      description: Records a review of open context changes on a work item, rebase (work updated) or dismiss (not relevant), and moves the pin to the new version with an audit trail. Only when the user asks.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key. Leave empty to use the work item being viewed.
+        decision:
+          title: Decision
+          type: string
+          required: true
+          description: Either rebase or dismiss.
+        changeIds:
+          title: Change ids
+          type: string
+          required: false
+          description: Comma-separated change ids from get-context-status. Leave empty to review all open changes.
+        note:
+          title: Note
+          type: string
+          required: false
+          description: A short reason for the decision.
+    - key: post-context-comment
+      name: Post context comment
+      function: commentAction
+      actionVerb: CREATE
+      description: Posts a comment on the work item explaining what changed in its context and what to redo, with links to each changed section. Only when the user asks to post it.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key. Leave empty to use the work item being viewed.
+        message:
+          title: Message
+          type: string
+          required: true
+          description: The explanation to post, in plain sentences.
+  function:
+    - key: resolver
+      handler: index.resolver
+    - key: onIssueUpdated
+      handler: index.onIssueUpdated
+    - key: onPageUpdated
+      handler: index.onPageUpdated
+    - key: onInstalled
+      handler: index.onInstalled
+    - key: onSweep
+      handler: index.onSweep
+    - key: runMigrations
+      handler: index.runMigrations
+    - key: validateDone
+      handler: index.validateDone
+    - key: packAction
+      handler: index.getContextPackAction
+    - key: deltaAction
+      handler: index.getContextDeltaAction
+    - key: statusAction
+      handler: index.getContextStatusAction
+    - key: impactAction
+      handler: index.findImpactedWorkAction
+    - key: reviewAction
+      handler: index.reviewChangeAction
+    - key: commentAction
+      handler: index.postContextCommentAction
+resources:
+  - key: issue-panel
+    path: src/frontend/issue-panel.jsx
+  - key: ship-check
+    path: src/frontend/ship-check.jsx
+  - key: byline
+    path: src/frontend/byline.jsx
+  - key: static-assets
+    path: static/assets
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:confluence-content.summary
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs24.x
+    architecture: arm64
+    memoryMB: 256
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  # app.rovo is required for rovo:mcp apps from 5 Jan 2027, but Forge CLI 16.1.0 (manifest 13.10.0)
+  # still rejects it. Uncomment once the CLI accepts it; deploys before 5 Jan 2027 work without it.
+  # rovo:
+  #   tag: ctxlock
+  #   description: Context receipts for Jira work, who and which agent built on what, and what changed since.
+  #   keywords:
+  #     - context
+  #     - receipts
+  #     - spec-drift
+  #     - agents

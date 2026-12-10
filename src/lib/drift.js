@@ -1,0 +1,66 @@
+import { adfToSections } from './sections.js';
+import { hashText, normalizeText, slugify } from './text.js';
+
+/** Marker pin that says "this whole source is pinned", so new sections count as drift. */
+export const WHOLE_KEY = '__whole__';
+
+/** Sections of a Jira work item: its summary plus its description split at headings. */
+export function issueSections(issue) {
+  const summary = normalizeText(issue?.fields?.summary || '');
+  const sections = [
+    { key: 'summary', title: 'Summary', path: 'Summary', level: 0, anchor: 'summary', text: summary, hash: hashText(`Summary\n${summary}`) },
+  ];
+  return sections.concat(adfToSections(issue?.fields?.description));
+}
+
+export function wholeHash(sections) {
+  return hashText(sections.map((section) => `${section.key}:${section.hash}`).join('\n'));
+}
+
+/**
+ * Compares the pins one work item holds on one source with the source's live
+ * sections. Pure, so the same logic runs in triggers, "Check now" and tests.
+ *
+ * Returns { changes, unchanged } where each change is
+ * { changeType: 'MODIFIED' | 'REMOVED' | 'ADDED', pin, section }.
+ */
+export function computeDrift(pins, liveSections) {
+  const sectionPins = pins.filter((pin) => pin.section_key !== WHOLE_KEY);
+  const pinnedWhole = pins.some((pin) => pin.section_key === WHOLE_KEY);
+  const byKey = new Map(liveSections.map((section) => [section.key, section]));
+  const matched = new Set();
+  const changes = [];
+  const unchanged = [];
+
+  for (const pin of sectionPins) {
+    let section = byKey.get(pin.section_key);
+    if (!section || matched.has(section.key)) {
+      // The heading may have moved under another parent: match on its title.
+      const wanted = slugify(pin.section_title);
+      section = liveSections.find((candidate) => !matched.has(candidate.key) && candidate.anchor === wanted);
+    }
+    if (!section) {
+      changes.push({ changeType: 'REMOVED', pin, section: null });
+      continue;
+    }
+    matched.add(section.key);
+    if (section.hash !== pin.content_hash) changes.push({ changeType: 'MODIFIED', pin, section });
+    else unchanged.push({ pin, section });
+  }
+
+  if (pinnedWhole) {
+    for (const section of liveSections) {
+      if (!matched.has(section.key)) changes.push({ changeType: 'ADDED', pin: null, section });
+    }
+  }
+
+  return { changes, unchanged };
+}
+
+/** Freshness of one work item, from its open drift. */
+export function freshness({ hasLock, openDrift, openAfterDone }) {
+  if (!hasLock) return 'unlocked';
+  if (openAfterDone > 0) return 'shipped-stale';
+  if (openDrift > 0) return 'drifted';
+  return 'fresh';
+}
