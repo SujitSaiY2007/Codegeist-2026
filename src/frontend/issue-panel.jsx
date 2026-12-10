@@ -1,0 +1,401 @@
+import React, { useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Box,
+  Button,
+  ButtonGroup,
+  CodeBlock,
+  DynamicTable,
+  Heading,
+  Inline,
+  Link,
+  Lozenge,
+  SectionMessage,
+  Select,
+  Spinner,
+  Stack,
+  Tag,
+  TagGroup,
+  Text,
+  Textfield,
+  User,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+import { cardStyle, Diff, ErrorBox, formatWhen, quietCardStyle, SeverityLozenge } from './shared.jsx';
+
+const OUTCOMES = [
+  { label: 'Code updated', value: 'code-updated' },
+  { label: 'No change needed', value: 'no-change-needed' },
+  { label: 'Not relevant to this work', value: 'not-relevant' },
+];
+const OUTCOME_LABEL = Object.fromEntries(OUTCOMES.map((o) => [o.value, o.label]));
+const CHANGE_LABEL = { MODIFIED: 'Changed', ADDED: 'Added', REMOVED: 'Removed', RENAMED: 'Renamed' };
+
+const RELATION_LABEL = { spec: 'Spec', parent: 'Parent', criteria: 'Acceptance criteria' };
+
+function relationLabel(relation) {
+  if (!relation) return 'Context';
+  if (relation.startsWith('linked:')) return relation.slice(7).trim() || 'Linked';
+  return RELATION_LABEL[relation] || relation;
+}
+
+function Reader({ receipt }) {
+  if (receipt.kind === 'agent') return <Tag text={`${receipt.reader} · ${receipt.version || ''}`} color={receipt.current ? 'blueLight' : 'yellowLight'} />;
+  return <Tag text={`${receipt.reader} · ${receipt.version || ''}`} color={receipt.current ? 'greenLight' : 'yellowLight'} />;
+}
+
+function ResolveForm({ ids, busy, onResolve, onCancel }) {
+  const [outcome, setOutcome] = useState(null);
+  const [note, setNote] = useState('');
+  const [ref, setRef] = useState('');
+  return (
+    <Stack space="space.100">
+      <Select placeholder="What did you do about it?" options={OUTCOMES} onChange={(option) => setOutcome(option?.value || null)} />
+      <Textfield placeholder="Note (required): why" value={note} onChange={(e) => setNote(e.target.value)} />
+      <Textfield placeholder="Pull request, commit or test (optional)" value={ref} onChange={(e) => setRef(e.target.value)} />
+      <ButtonGroup>
+        <Button appearance="primary" isDisabled={busy || !outcome || note.trim().length < 3} onClick={() => onResolve(ids, outcome, note, ref)}>
+          Resolve and rebase
+        </Button>
+        <Button appearance="subtle" onClick={onCancel}>
+          Cancel
+        </Button>
+      </ButtonGroup>
+    </Stack>
+  );
+}
+
+function ChangeCard({ change, busy, onResolve }) {
+  const [resolving, setResolving] = useState(false);
+  return (
+    <Box xcss={cardStyle}>
+      <Stack space="space.100">
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <SeverityLozenge severity={change.severity} />
+          {change.sourceLink ? (
+            <Link href={change.sourceLink} openNewTab>
+              {change.source}
+            </Link>
+          ) : (
+            <Text weight="medium">{change.source}</Text>
+          )}
+          <Text>›</Text>
+          <Text weight="bold">{change.section}</Text>
+        </Inline>
+        <Text size="small" color="color.text.subtlest">
+          {CHANGE_LABEL[change.changeType] || change.changeType} {change.from ? `${change.from} → ` : ''}
+          {change.to || ''} · {change.severityReason} · {formatWhen(change.detectedAt)}
+          {change.afterDone ? ' · after this work was done' : ''}
+        </Text>
+        {change.diff ? <Diff ops={change.diff} /> : null}
+        {change.addedText ? <Text color="color.text.success">{change.addedText}</Text> : null}
+        {change.staleReaders?.length ? (
+          <Inline space="space.050" alignBlock="center" shouldWrap>
+            <Text size="small">Built on the old version:</Text>
+            <TagGroup>
+              {change.staleReaders.map((reader) => (
+                <Tag key={reader} text={reader} color="yellowLight" />
+              ))}
+            </TagGroup>
+          </Inline>
+        ) : null}
+        {resolving ? (
+          <ResolveForm ids={[change.id]} busy={busy} onResolve={onResolve} onCancel={() => setResolving(false)} />
+        ) : (
+          <ButtonGroup>
+            <Button appearance="primary" isDisabled={busy} onClick={() => setResolving(true)}>
+              Resolve
+            </Button>
+          </ButtonGroup>
+        )}
+      </Stack>
+    </Box>
+  );
+}
+
+function SourceList({ sources }) {
+  return (
+    <Stack space="space.100">
+      {sources.map((source) => (
+        <Box key={`${source.type}:${source.id}`} xcss={quietCardStyle}>
+          <Stack space="space.075">
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              <Lozenge appearance={source.type === 'page' ? 'inprogress' : 'new'}>{relationLabel(source.relation)}</Lozenge>
+              {source.link ? (
+                <Link href={source.link} openNewTab>
+                  {source.title}
+                </Link>
+              ) : (
+                <Text>{source.title}</Text>
+              )}
+              {source.pinnedVersion ? <Text size="small" color="color.text.subtlest">pinned {source.pinnedVersion}</Text> : null}
+            </Inline>
+            {source.sections.map((section) => (
+              <Inline key={section.key} space="space.075" alignBlock="center" shouldWrap>
+                <Text size="small" color={section.openDrift ? 'color.text.warning' : 'color.text'}>
+                  {section.openDrift ? '● ' : '○ '}
+                  {section.title}
+                </Text>
+                {section.receipts
+                  .filter((r) => r.kind === 'agent')
+                  .slice(0, 3)
+                  .map((receipt) => (
+                    <Reader key={`${receipt.reader}-${receipt.at}`} receipt={receipt} />
+                  ))}
+              </Inline>
+            ))}
+          </Stack>
+        </Box>
+      ))}
+    </Stack>
+  );
+}
+
+function ReceiptsTable({ sources }) {
+  const rows = [];
+  for (const source of sources) {
+    for (const section of source.sections) {
+      for (const receipt of section.receipts) {
+        rows.push({ source, section, receipt });
+      }
+    }
+  }
+  rows.sort((a, b) => b.receipt.at - a.receipt.at);
+  if (!rows.length) {
+    return <Text color="color.text.subtlest">No receipts yet. An agent gets one for every section it pulls with get-context-pack or get-context-delta; a person gets one by acknowledging or resolving.</Text>;
+  }
+  return (
+    <DynamicTable
+      rowsPerPage={8}
+      head={{
+        cells: [
+          { key: 'reader', content: 'Reader' },
+          { key: 'section', content: 'Section' },
+          { key: 'version', content: 'Version' },
+          { key: 'when', content: 'When' },
+        ],
+      }}
+      rows={rows.map(({ source, section, receipt }, index) => ({
+        key: `r-${index}`,
+        cells: [
+          {
+            key: 'reader',
+            content:
+              receipt.kind === 'agent' ? (
+                <Text>🤖 {receipt.reader}</Text>
+              ) : receipt.accountId ? (
+                <User accountId={receipt.accountId} />
+              ) : (
+                <Text>{receipt.reader}</Text>
+              ),
+          },
+          { key: 'section', content: <Text size="small">{`${source.title} › ${section.title}`}</Text> },
+          {
+            key: 'version',
+            content: receipt.current ? <Lozenge appearance="success">{receipt.version || 'current'}</Lozenge> : <Lozenge appearance="moved">{receipt.version || 'old'}</Lozenge>,
+          },
+          { key: 'when', content: <Text size="small">{formatWhen(receipt.at)}</Text> },
+        ],
+      }))}
+    />
+  );
+}
+
+function EventLog() {
+  const [log, setLog] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    invoke('getEventLog', {})
+      .then(setLog)
+      .catch((e) => setError(e.message || String(e)));
+  }, []);
+  if (error) return <ErrorBox error={error} />;
+  if (!log) return <Spinner label="Verifying log" />;
+  const { verification } = log;
+  return (
+    <Stack space="space.100">
+      {verification.valid ? (
+        <Lozenge appearance="success">{`Chain verified: ${verification.events} events, none changed or missing`}</Lozenge>
+      ) : (
+        <Lozenge appearance="removed">{`Chain broken at event ${verification.brokenAt}: ${verification.reason}`}</Lozenge>
+      )}
+      <DynamicTable
+        rowsPerPage={10}
+        head={{ cells: [{ key: 'seq', content: '#' }, { key: 'type', content: 'Event' }, { key: 'who', content: 'By' }, { key: 'when', content: 'When' }, { key: 'hash', content: 'SHA-256' }] }}
+        rows={log.events.map((event) => ({
+          key: `e-${event.seq}`,
+          cells: [
+            { key: 'seq', content: <Text size="small">{event.seq}</Text> },
+            { key: 'type', content: <Text size="small">{event.type}</Text> },
+            {
+              key: 'who',
+              content:
+                event.actorKind === 'agent' ? (
+                  <Text size="small">{`🤖 ${event.actorName || 'agent'}`}</Text>
+                ) : event.accountId ? (
+                  <User accountId={event.accountId} />
+                ) : (
+                  <Text size="small">{event.actorKind}</Text>
+                ),
+            },
+            { key: 'when', content: <Text size="small">{formatWhen(event.at)}</Text> },
+            { key: 'hash', content: <Text size="small">{event.hash.slice(0, 12)}</Text> },
+          ],
+        }))}
+      />
+    </Stack>
+  );
+}
+
+function Drawer({ title, open, onToggle, children }) {
+  return (
+    <Stack space="space.100">
+      <Inline spread="space-between" alignBlock="center">
+        <Heading size="xsmall">{title}</Heading>
+        <Button appearance="subtle" onClick={onToggle}>
+          {open ? 'Hide' : 'Show'}
+        </Button>
+      </Inline>
+      {open ? children : null}
+    </Stack>
+  );
+}
+
+function App() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [drawer, setDrawer] = useState(null);
+  const toggle = (name) => setDrawer(drawer === name ? null : name);
+
+  const run = async (name, payload, after) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await invoke(name, payload);
+      setData(result.panel || result);
+      if (after) setNotice(after(result));
+    } catch (e) {
+      setError(e.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    run('getPanel', {});
+  }, []);
+
+  if (!data && !error) return <Spinner label="Loading ContextLock" />;
+  if (!data) return <ErrorBox error={error} />;
+
+  if (!data.locked) {
+    return (
+      <Stack space="space.150">
+        <SectionMessage title="No context lock yet" appearance="information">
+          <Text>
+            ContextLock pins the exact version of every spec section, parent and linked item this work is built on when it moves to In Progress. Link a Confluence page in the description, then lock it now or start the work.
+          </Text>
+        </SectionMessage>
+        <ButtonGroup>
+          <Button appearance="primary" isDisabled={busy} onClick={() => run('lockNow', {}, (r) => `Pinned ${r.result.sections} section(s) from ${r.result.sources} source(s).`)}>
+            Lock context now
+          </Button>
+        </ButtonGroup>
+        <ErrorBox error={error} />
+      </Stack>
+    );
+  }
+
+  const open = data.openChanges || [];
+  const resolve = (ids, outcome, note, ref) => run('resolve', { ids, outcome, note, ref }, () => 'Resolved. The lock now points at the new version.');
+
+  return (
+    <Stack space="space.200">
+      <SectionMessage
+        appearance={data.doneReadiness.ready ? 'success' : 'warning'}
+        title={`Done readiness: ${data.doneReadiness.label}`}
+      >
+        <Text>
+          {data.doneReadiness.ready
+            ? `${data.counts.sections} sections from ${data.counts.sources} sources, locked ${formatWhen(data.lockedAt)}.${open.length ? ` ${open.length} cosmetic change(s) to look at, none blocking.` : ' Nothing has changed since.'}`
+            : 'The context changed after this work started. Resolve each material change below. The ContextLock workflow validator enforces the same check on the transition to Done.'}
+        </Text>
+      </SectionMessage>
+
+      <Text size="small" color="color.text.subtlest">
+        {`Lock ${data.lockHash.slice(0, 12)}`}
+        {data.counts.agentReaders ? ` · pulled by ${data.counts.agentReaders} agent${data.counts.agentReaders > 1 ? 's' : ''}` : ' · no agent has pulled this context yet'}
+      </Text>
+
+      {open.length ? (
+        <Stack space="space.150">
+          {open.map((change) => (
+            <ChangeCard key={change.id} change={change} busy={busy} onResolve={resolve} />
+          ))}
+        </Stack>
+      ) : null}
+
+      <Stack space="space.100">
+        <Heading size="xsmall">Built on</Heading>
+        <SourceList sources={data.sources} />
+      </Stack>
+
+      <Drawer title="Context receipts" open={drawer === 'receipts'} onToggle={() => toggle('receipts')}>
+        <ReceiptsTable sources={data.sources} />
+      </Drawer>
+
+      <Drawer title="context.lock.json" open={drawer === 'lockfile'} onToggle={() => toggle('lockfile')}>
+        <CodeBlock language="json" text={JSON.stringify(data.lockfile, null, 2)} />
+      </Drawer>
+
+      <Drawer title="Event log" open={drawer === 'log'} onToggle={() => toggle('log')}>
+        <EventLog />
+      </Drawer>
+
+      <Drawer title="Agent guardrail" open={drawer === 'guardrail'} onToggle={() => toggle('guardrail')}>
+        <Text size="small">Paste this into CLAUDE.md, AGENTS.md or .cursorrules so coding agents pull context from ContextLock and check for changes before they commit.</Text>
+        <CodeBlock language="markdown" text={data.guardrail} shouldWrapLongLines />
+      </Drawer>
+
+      {data.history?.length ? (
+        <Stack space="space.075">
+          <Heading size="xsmall">Resolved</Heading>
+          {data.history.slice(0, 5).map((change) => (
+            <Inline key={change.id} space="space.075" alignBlock="center" shouldWrap>
+              <Lozenge appearance={change.resolution === 'code-updated' ? 'success' : 'default'}>
+                {change.status === 'reverted' ? 'Reverted' : OUTCOME_LABEL[change.resolution] || change.status}
+              </Lozenge>
+              <Text size="small">{`${change.section} (${change.from || '?'} → ${change.to || '?'})`}</Text>
+              {change.reviewedBy ? <User accountId={change.reviewedBy} /> : null}
+              {change.reviewNote ? <Text size="small" color="color.text.subtlest">{`“${change.reviewNote}”`}</Text> : null}
+              {change.resolutionRef ? <Text size="small" color="color.text.subtlest">{change.resolutionRef}</Text> : null}
+            </Inline>
+          ))}
+        </Stack>
+      ) : null}
+
+      {notice ? <Text color="color.text.success">{notice}</Text> : null}
+      <ErrorBox error={error} />
+
+      <ButtonGroup>
+        <Button isDisabled={busy} onClick={() => run('checkNow', {}, (r) => (r.warnings?.length ? `Checked, with ${r.warnings.length} source(s) not readable.` : 'Checked against the latest versions.'))}>
+          Check now
+        </Button>
+        <Button isDisabled={busy} appearance="subtle" onClick={() => run('markRead', {}, () => 'Acknowledged: you have a receipt for the pinned context.')}>
+          Acknowledge context
+        </Button>
+        <Button isDisabled={busy} appearance="subtle" onClick={() => run('resetLock', {}, () => 'Lock removed.')}>
+          Reset lock
+        </Button>
+      </ButtonGroup>
+    </Stack>
+  );
+}
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

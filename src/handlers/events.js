@@ -1,0 +1,95 @@
+import * as repo from '../db/repo.js';
+import { applyMigrations } from '../db/schema.js';
+import { getIssue } from '../services/atlassian.js';
+import { captureLock } from '../services/lock.js';
+import { detectSource } from '../services/detect.js';
+import { loadSource } from '../services/sources.js';
+
+const WATCHED_FIELDS = new Set(['description', 'summary', 'Link', 'IssueParentAssociation', 'Parent', 'parent']);
+
+/**
+ * Jira: a work item moving to In Progress locks its context; moving to Done
+ * closes the lock (it keeps watching, so Ship check can show context that
+ * changed after shipping); edits to a pinned item's text are drift for every
+ * work item that depends on it.
+ */
+export async function onIssueUpdated(event) {
+  const issueKey = event?.issue?.key;
+  if (!issueKey) return;
+  const items = event?.changelog?.items || [];
+  const statusChanged = items.some((item) => item.field === 'status');
+  const textChanged = items.some((item) => WATCHED_FIELDS.has(item.field) || item.fieldId === 'description');
+  const actor = event?.atlassianId || null;
+
+  try {
+    if (statusChanged) {
+      const issue = await getIssue(issueKey);
+      const category = issue.fields?.status?.statusCategory?.key;
+      const lock = await repo.getLock(issueKey);
+      if (category === 'indeterminate') {
+        await captureLock(issueKey, { accountId: actor, reason: lock ? 'resumed' : 'started' });
+        if (lock?.state === 'closed') await repo.setLockState(issueKey, 'active', Date.now());
+      } else if (category === 'done' && lock) {
+        await repo.setLockState(issueKey, 'closed', Date.now());
+      }
+    }
+
+    if (textChanged) {
+      const lock = await repo.getLock(issueKey);
+      // New links in an active item's description are pinned straight away.
+      if (lock?.state === 'active') await captureLock(issueKey, { accountId: null, reason: 'relinked' });
+      const source = await loadSource('issue', issueKey);
+      await detectSource('issue', issueKey, { changedBy: actor, source });
+    }
+  } catch (error) {
+    console.error(`ContextLock: issue event for ${issueKey} failed`, error.message);
+  }
+}
+
+/** Confluence: a page (or live doc session) changed, so check every pin on it. */
+export async function onPageUpdated(event) {
+  const pageId = event?.content?.id;
+  if (!pageId) return;
+  try {
+    const result = await detectSource('page', String(pageId), { changedBy: event?.atlassianId || null });
+    if (result.changes.length) {
+      console.log(`ContextLock: page ${pageId} changed ${result.changes.length} pinned section(s)`);
+    }
+  } catch (error) {
+    console.error(`ContextLock: page event for ${pageId} failed`, error.message);
+  }
+}
+
+/**
+ * Every five minutes: product events can arrive late or not at all, so the
+ * sweep compares each in-flight source's current version with its pins and
+ * re-checks only the ones that moved.
+ */
+export async function onSweep() {
+  const sources = await repo.getActiveSources(40);
+  let checked = 0;
+  for (const row of sources) {
+    try {
+      const live = await loadSource(row.source_type, row.source_id);
+      const moved =
+        row.source_type === 'page'
+          ? Number(live.version || 0) > Number(row.version || 0)
+          : (live.versionLabel || '') > (row.version_label || '');
+      if (moved) {
+        await detectSource(row.source_type, row.source_id, { source: live });
+        checked += 1;
+      }
+    } catch (error) {
+      console.warn(`ContextLock sweep: ${row.source_type} ${row.source_id}: ${error.message}`);
+    }
+  }
+  return { sources: sources.length, checked };
+}
+
+export async function onInstalled() {
+  await applyMigrations();
+}
+
+export async function runMigrations() {
+  await applyMigrations();
+}
