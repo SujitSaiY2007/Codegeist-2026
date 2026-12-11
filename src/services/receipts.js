@@ -11,7 +11,7 @@ import { evaluateReceiptGate } from '../lib/receiptgate.js';
 import { doneReadiness } from './gate.js';
 
 /**
- * Context Receipts: verified agent reads and explicit human acknowledgements.
+ * receipts: verified agent reads and explicit human acknowledgements.
  * An agent gets a receipt for every section Specmoor hands it (pack or
  * delta); a person gets one when they acknowledge or resolve. Specmoor
  * cannot see someone reading Confluence in another tab, so it never claims

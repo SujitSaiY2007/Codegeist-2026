@@ -97,7 +97,7 @@ function BuiltOnOldSpec({ data }) {
           <Stack space="space.050">
             <Heading size="small">Built on an old spec</Heading>
             <Text size="small" color="color.text.subtle">
-              Agent work whose latest Context Receipt has a section hash that is no longer current. Done stays blocked until the agent reads the new version or a person resolves the difference as needing no code change.
+              Agent work whose latest receipt has a section hash that is no longer current. Done stays blocked until the agent reads the new version or a person resolves the difference as needing no code change.
             </Text>
           </Stack>
           <Lozenge appearance={rows.length ? 'moved' : 'success'}>

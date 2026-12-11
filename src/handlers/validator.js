@@ -6,7 +6,7 @@ import { gateForIssue } from '../services/gate.js';
  *  1. a material change to the work item's pinned context is unresolved
  *     (every wording change is material; formatting, case and punctuation
  *     never block), or
- *  2. the coding agent's latest Context Receipts do not match the current
+ *  2. the coding agent's latest receipts do not match the current
  *     lock: no receipt, a section read at an old version, or a section never
  *     read. A person can resolve a difference as needing no code change, or
  *     record that no coding agent worked on the item.

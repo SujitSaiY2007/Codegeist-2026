@@ -2,7 +2,7 @@ import { WHOLE_KEY } from './drift.js';
 
 /**
  * Receipt matches lock. A work item is ready for Done only when the coding
- * agent's latest Context Receipts carry the same SHA-256 as the current lock
+ * agent's latest receipts carry the same SHA-256 as the current lock
  * for every pinned section, or a person resolved each difference after the
  * agent's read. The same pure rules drive the workflow validator, the Done
  * readiness banner, the verify-lock MCP tool and the "Built on an old spec"
@@ -169,7 +169,7 @@ export function evaluateReceiptGate({ pins, drift = [], receipts = [], lockHash 
       ready: false,
       status: 'no-receipt',
       agent: agentName || null,
-      reason: `${who} a Context Receipt for this work yet. The agent must call get-context-pack and then verify-lock${agentName ? '' : ', or a person records that no coding agent worked on it'}.`,
+      reason: `${who} a receipt for this work yet. The agent must call get-context-pack and then verify-lock${agentName ? '' : ', or a person records that no coding agent worked on it'}.`,
       sections: [],
       otherAgents: agents.map((a) => a.name),
       attestationOutdated: Boolean(attestation && attestation.lockHash !== lockHash),
