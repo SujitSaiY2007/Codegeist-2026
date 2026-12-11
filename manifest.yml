@@ -27,7 +27,7 @@ modules:
   jira:workflowValidator:
     - key: specmoor-done-validator
       name: Specmoor - context reviewed
-      description: Blocks Done until the coding agent's latest Context Receipts match the current lock and every material change to the context is resolved.
+      description: Blocks Done until the coding agent's latest receipts match the current lock and every material change to the context is resolved.
       function: validateDone
   trigger:
     - key: specmoor-issue-updated
@@ -64,7 +64,7 @@ modules:
       prompt: |
         You are the Specmoor Steward for Specmoor. Specmoor pins the exact version and SHA-256
         of every section of context a Jira work item was built on (Confluence spec sections, the parent
-        epic, linked work items, acceptance criteria). It keeps Context Receipts, which are verified
+        epic, linked work items, acceptance criteria). It keeps receipts, which are verified
         reads by agents (every section Specmoor handed to an agent) and explicit acknowledgements by
         people, in a hash-chained event log.
 
@@ -123,7 +123,7 @@ modules:
       name: Get context pack
       function: packAction
       actionVerb: GET
-      description: Returns the spec sections, epic, linked items and acceptance criteria a Jira work item is built on, flags sections changed since work started, and records a Context Receipt per section. Call before coding.
+      description: Returns the spec sections, epic, linked items and acceptance criteria a Jira work item is built on, flags sections changed since work started, and records a receipt per section. Call before coding.
       inputs:
         issueKey:
           title: Work item key
@@ -139,7 +139,7 @@ modules:
       name: Get context delta
       function: deltaAction
       actionVerb: GET
-      description: Returns only the context sections that changed since this agent's last Context Receipt for a work item, with a word diff against the version it read. Call before finishing or opening a pull request.
+      description: Returns only the context sections that changed since this agent's last receipt for a work item, with a word diff against the version it read. Call before finishing or opening a pull request.
       inputs:
         issueKey:
           title: Work item key
@@ -219,7 +219,7 @@ modules:
       name: Verify lock
       function: verifyLockAction
       actionVerb: GET
-      description: Checks that this agent's latest Context Receipts match the current lock of a work item, section by section. Call it before you say the work is done. Read-only, it never refreshes receipts.
+      description: Checks that this agent's latest receipts match the current lock of a work item, section by section. Call it before you say the work is done. Read-only, it never refreshes receipts.
       inputs:
         issueKey:
           title: Work item key
@@ -315,10 +315,10 @@ app:
   # app.rovo is required for rovo:mcp apps from 5 Jan 2027, but Forge CLI 16.1.0 (manifest 13.10.0)
   # still rejects it. Uncomment once the CLI accepts it; deploys before 5 Jan 2027 work without it.
   # rovo:
-  #   tag: ctxlock
-  #   description: Context receipts for Jira work, who and which agent built on what, and what changed since.
+  #   tag: specmoor
+  #   description: Done only when the coding agent's latest read of the spec matches the spec the Jira work is locked to.
   #   keywords:
-  #     - context
-  #     - receipts
-  #     - spec-drift
-  #     - agents
+  #     - spec-lock
+  #     - coding-agents
+  #     - verify-lock
+  #     - definition-of-done

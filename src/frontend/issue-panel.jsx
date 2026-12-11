@@ -405,7 +405,7 @@ function App() {
         <SourceList sources={data.sources} />
       </Stack>
 
-      <Drawer title="Context receipts" open={drawer === 'receipts'} onToggle={() => toggle('receipts')}>
+      <Drawer title="Receipts" open={drawer === 'receipts'} onToggle={() => toggle('receipts')}>
         <ReceiptsTable sources={data.sources} />
       </Drawer>
 
