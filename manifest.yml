@@ -296,6 +296,7 @@ permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - send:notification:jira
     - read:confluence-content.summary
     - read:page:confluence
     - write:page:confluence
