@@ -1,5 +1,5 @@
 import api, { route } from '@forge/api';
-import { buildNotification, changesToNotify, emailEnabled } from '../lib/notify.js';
+import { buildNotification, changesToNotify, emailEnabled, refusalReason } from '../lib/notify.js';
 import { getSiteBaseUrl } from './atlassian.js';
 import { recordEvents } from './ledger.js';
 
@@ -30,8 +30,16 @@ export async function notifySpecChange(lock, changes) {
     });
     if (!response.ok) {
       const text = await response.text().catch(() => '');
+      const reason = refusalReason(response.status, text);
       console.warn(`Specmoor: Jira refused the email for ${lock.issue_key} (HTTP ${response.status}): ${text.slice(0, 200)}`);
-      return { sent: false, reason: `HTTP ${response.status}` };
+      await recordEvents(lock.issue_key, [
+        {
+          type: 'CHANGE_NOTIFY_REFUSED',
+          actorKind: 'system',
+          data: { channel: 'jira-email', reason, status: response.status, changeIds: fresh.map((change) => String(change.id)) },
+        },
+      ]);
+      return { sent: false, reason };
     }
     await recordEvents(lock.issue_key, [
       {

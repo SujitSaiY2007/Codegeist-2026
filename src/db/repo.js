@@ -343,6 +343,21 @@ export async function getEvents(issueKey, limit = 2000) {
   return query(`SELECT * FROM sm_event WHERE issue_key = ? ORDER BY seq ASC LIMIT ${Number(limit) | 0}`, issueKey);
 }
 
+/** The latest email attempt on this site, for the Email alerts line on Ship check. */
+export async function getLatestEmailEvent() {
+  const rows = await query(
+    "SELECT event_type, data FROM sm_event WHERE event_type IN ('CHANGE_NOTIFIED', 'CHANGE_NOTIFY_REFUSED') ORDER BY created_at DESC LIMIT 1",
+  );
+  if (!rows[0]) return null;
+  let data = {};
+  try {
+    data = JSON.parse(rows[0].data || '{}');
+  } catch {
+    data = {};
+  }
+  return { type: rows[0].event_type, reason: data.reason || null };
+}
+
 /* ------------------------------------------------- receipt-matches-lock */
 
 /** The latest "no coding agent worked on this" record, with the lock hash it was given for. */

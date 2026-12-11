@@ -1,6 +1,7 @@
 import * as repo from '../db/repo.js';
 import { getProjectVersions, searchIssues } from './atlassian.js';
 import { freshness } from '../lib/drift.js';
+import { emailAlertStatus, emailEnabled } from '../lib/notify.js';
 
 /**
  * Ship check: for each release (fix version) of a project, which work items
@@ -79,5 +80,7 @@ export async function getShipCheck(projectKey) {
       })
     : [{ id: 'in-flight', name: 'In-flight work (no releases yet)', released: false, counts: summarise(rows), confidence: null, items: rows }];
 
-  return { projectKey, releases };
+  const lastEmail = await repo.getLatestEmailEvent().catch(() => null);
+  const emailAlerts = emailAlertStatus({ enabled: emailEnabled(process.env.SPECMOOR_EMAIL), last: lastEmail });
+  return { projectKey, releases, emailAlerts };
 }

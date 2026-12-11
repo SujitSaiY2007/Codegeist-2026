@@ -17,3 +17,8 @@ test('flagged but not emailed says why', () => {
   assert.match(describeSpecChange({ from: 30, to: 14, flaggedIssues: ['PAY-4'] }), /No email went out/);
   assert.match(describeSpecChange({ from: 30, to: 14, flaggedIssues: ['PAY-4'], emailOn: false }), /Email is turned off/);
 });
+
+test('outgoing mail off is named in the notice', () => {
+  const m = describeSpecChange({ from: 30, to: 14, flaggedIssues: ['PAY-4'], emailRefused: [{ issueKey: 'PAY-4', reason: 'outgoing-mail-off' }] });
+  assert.match(m, /outgoing email is turned off on this site/);
+});

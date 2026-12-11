@@ -298,6 +298,14 @@ function App() {
         </Button>
       </ButtonGroup>
 
+      {data?.emailAlerts ? (
+        <Inline space="space.100" alignBlock="center">
+          <Text>Email alerts</Text>
+          <Lozenge appearance={data.emailAlerts.state === 'on' ? 'success' : data.emailAlerts.state === 'off' ? 'default' : 'moved'}>{data.emailAlerts.label}</Lozenge>
+          <Text color="color.text.subtle">{data.emailAlerts.text}</Text>
+        </Inline>
+      ) : null}
+
       {notice ? <Text color="color.text.success">{notice}</Text> : null}
       <ErrorBox error={error} />
 

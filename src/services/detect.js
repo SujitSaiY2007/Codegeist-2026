@@ -85,7 +85,7 @@ async function recordChange({ lock, change, source, changedBy, now }) {
  */
 export async function detectSource(sourceType, sourceId, { changedBy = null, userFallback = false, source = null } = {}) {
   const pins = await repo.getPinsForSource(sourceType, sourceId);
-  if (!pins.length) return { sourceType, sourceId, checked: 0, changes: [], flaggedIssues: [], revertedIssues: [], emailed: [] };
+  if (!pins.length) return { sourceType, sourceId, checked: 0, changes: [], flaggedIssues: [], revertedIssues: [], emailed: [], emailRefused: [] };
 
   const live = source || (await loadSource(sourceType, sourceId, { userFallback }));
   if (live.title && pins.some((pin) => pin.source_title !== live.title)) {
@@ -98,6 +98,7 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
   const recorded = [];
   const reverted = [];
   const emailed = [];
+  const emailRefused = [];
 
   for (const [issueKey, issuePins] of byIssue) {
     const lock = locks.get(issueKey);
@@ -114,6 +115,7 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
     if (issueChanges.length) {
       const email = await notifySpecChange(lock, issueChanges);
       if (email.sent) emailed.push(issueKey);
+      else if (email.reason && email.reason !== 'disabled') emailRefused.push({ issueKey, reason: email.reason });
     }
     // A section edited back to its pinned text no longer needs a review.
     for (const { pin } of unchanged) {
@@ -136,6 +138,7 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
     flaggedIssues: [...new Set(recorded.map((change) => change.issueKey))],
     revertedIssues: [...new Set(reverted)],
     emailed,
+    emailRefused,
   };
 }
 
