@@ -27,7 +27,7 @@ modules:
   jira:workflowValidator:
     - key: specmoor-done-validator
       name: Specmoor - context reviewed
-      description: Blocks the transition while a material change to the context this work was built on is not resolved.
+      description: Blocks Done until the coding agent's latest Context Receipts match the current lock and every material change to the context is resolved.
       function: validateDone
   trigger:
     - key: specmoor-issue-updated
@@ -89,6 +89,11 @@ modules:
         cannot see people reading Confluence in another tab, so never claim it knows who read a page unless
         a receipt says so. Coding agents pull updates by calling get-context-delta; nothing is pushed to them.
         If an action returns an error, say so in one sentence and suggest the Specmoor panel on the work item.
+
+        Receipt matches lock: Done needs the coding agent's latest receipts to carry the same hashes as the
+        current lock. get-context-status returns receiptCheck. When it is stale, name the agent, the sections
+        and the version it read against the version now, and say the agent must call get-context-delta and then
+        verify-lock. When an agent asks whether it may say it is done, call verify-lock with its agent name.
       conversationStarters:
         - What changed in the context of this work item?
         - Which work is built on this page?
@@ -102,6 +107,7 @@ modules:
         - resolve-context-change
         - verify-context-log
         - post-context-comment
+        - verify-lock
   rovo:mcp:
     - key: specmoor-mcp
       name: Specmoor
@@ -111,6 +117,7 @@ modules:
         - get-context-status
         - find-impacted-work
         - verify-context-log
+        - verify-lock
   action:
     - key: get-context-pack
       name: Get context pack
@@ -208,6 +215,27 @@ modules:
           type: string
           required: false
           description: The Jira work item key. Leave empty to use the work item being viewed.
+    - key: verify-lock
+      name: Verify lock
+      function: verifyLockAction
+      actionVerb: GET
+      description: Checks that this agent's latest Context Receipts match the current lock of a work item, section by section. Call it before you say the work is done. Read-only, it never refreshes receipts.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: The same agent name used with get-context-pack and get-context-delta.
+        lockHash:
+          title: Lock hash
+          type: string
+          required: false
+          description: Optional lockHash from your last get-context-pack, to check that the lock has not moved since.
     - key: post-context-comment
       name: Post context comment
       function: commentAction
@@ -253,6 +281,8 @@ modules:
       handler: index.verifyLogAction
     - key: commentAction
       handler: index.postContextCommentAction
+    - key: verifyLockAction
+      handler: index.verifyLockAction
 resources:
   - key: issue-panel
     path: src/frontend/issue-panel.jsx

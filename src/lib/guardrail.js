@@ -8,4 +8,5 @@ export const GUARDRAIL = [
   'Treat sections marked changed-since-lock as the current requirement, not the text you may have read elsewhere.',
   'Before you commit or open a pull request, call get-context-delta with the same agent name.',
   'If it reports a material change, update the code to match or stop and tell the user. Never ignore it.',
+  'Before you say the work is done, call verify-lock with the same agent name. Only say it is done when the verdict is current; otherwise follow its guidance and call it again.',
 ].join('\n');

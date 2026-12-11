@@ -4,11 +4,13 @@ import { captureLock } from '../services/lock.js';
 import { detectForIssue, resolveDrift } from '../services/detect.js';
 import { getEventLog, verifyLog } from '../services/ledger.js';
 import { runEvaluation } from '../lib/evalset.js';
+import { runReceiptEvaluation } from '../lib/receipteval.js';
 import { GUARDRAIL } from '../lib/guardrail.js';
 import { findImpactedWork, getContextStatus, markRead } from '../services/receipts.js';
 import { getShipCheck } from '../services/shipcheck.js';
 import { createSample, SAMPLE_TITLE, simulateSpecChange } from '../services/sample.js';
 import { issueAccess } from '../services/atlassian.js';
+import { attestNoAgent, staleAgentWorkForPage, staleAgentWorkForProject } from '../services/gate.js';
 
 /**
  * Resolvers for the UI Kit surfaces. The work item, project and page always
@@ -38,7 +40,7 @@ function pageIdOf(req) {
 
 async function panel(issueKey) {
   const status = await getContextStatus(issueKey);
-  return { ...status, validatorBlocks: Boolean(status.counts?.material), guardrail: GUARDRAIL };
+  return { ...status, validatorBlocks: status.locked ? !status.doneReadiness.ready : false, guardrail: GUARDRAIL };
 }
 
 resolver.define('getPanel', async (req) => panel(issueKeyOf(req)));
@@ -73,11 +75,17 @@ resolver.define('getEventLog', async (req) => {
 
 resolver.define('getGuardrail', async () => ({ text: GUARDRAIL }));
 
-resolver.define('runEvaluation', async () => runEvaluation());
+resolver.define('runEvaluation', async () => ({ ...runEvaluation(), receipts: runReceiptEvaluation() }));
 
 resolver.define('markRead', async (req) => {
   const issueKey = issueKeyOf(req);
   await markRead({ issueKey, accountId: req.context.accountId });
+  return { panel: await panel(issueKey) };
+});
+
+resolver.define('attestNoAgent', async (req) => {
+  const issueKey = issueKeyOf(req);
+  await attestNoAgent({ issueKey, accountId: req.context.accountId });
   return { panel: await panel(issueKey) };
 });
 
@@ -94,7 +102,22 @@ resolver.define('getByline', async (req) => {
   for (const item of impact.items) {
     if ((await issueAccess(item.issueKey)) !== 'denied') visible.push(item);
   }
-  return { ...impact, items: visible };
+  // Agent work built on an older version of this page, on items the viewer can open.
+  const allowed = new Set(visible.map((item) => item.issueKey));
+  const stale = await staleAgentWorkForPage(pageIdOf(req));
+  const rows = stale.rows.filter((row) => allowed.has(row.issueKey));
+  return { ...impact, items: visible, staleAgentWork: rows };
+});
+
+resolver.define('getStaleAgentWork', async (req) => {
+  const result = await staleAgentWorkForProject(projectKeyOf(req));
+  const visible = [];
+  const access = new Map();
+  for (const row of result.rows) {
+    if (!access.has(row.issueKey)) access.set(row.issueKey, (await issueAccess(row.issueKey)) !== 'denied');
+    if (access.get(row.issueKey)) visible.push(row);
+  }
+  return { ...result, rows: visible };
 });
 
 resolver.define('getShipCheck', async (req) => getShipCheck(projectKeyOf(req)));

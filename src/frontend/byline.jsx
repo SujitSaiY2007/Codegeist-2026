@@ -49,6 +49,20 @@ function App() {
           </Inline>
         </Box>
       ))}
+      {data.staleAgentWork?.length ? (
+        <Stack space="space.075">
+          <Heading size="xsmall">Agent work built on an older version of this page</Heading>
+          {data.staleAgentWork.slice(0, 10).map((row, index) => (
+            <Inline key={`a-${index}`} space="space.075" alignBlock="center" shouldWrap>
+              <Link href={`/browse/${row.issueKey}`} openNewTab>
+                {row.issueKey}
+              </Link>
+              <Text size="small">{`🤖 ${row.agent} read ${row.section || 'a section'} at ${row.readVersion || '?'}, now ${row.currentVersion || '?'}`}</Text>
+              {row.done ? <Lozenge appearance="removed">Done</Lozenge> : null}
+            </Inline>
+          ))}
+        </Stack>
+      ) : null}
     </Stack>
   );
 }

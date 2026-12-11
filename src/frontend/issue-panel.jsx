@@ -260,6 +260,65 @@ function Drawer({ title, open, onToggle, children }) {
   );
 }
 
+const STATE_TAG = {
+  current: { text: 'matches', color: 'greenLight' },
+  resolved: { text: 'resolved by a person', color: 'greyLight' },
+  stale: { text: 'old version', color: 'yellowLight' },
+  missing: { text: 'never read', color: 'redLight' },
+};
+
+/** Receipt matches lock: the coding agent's receipts against the lock, section by section. */
+function ReceiptCheck({ gate, busy, onAttest }) {
+  if (!gate || gate.status === 'no-context') return null;
+  if (gate.status === 'no-receipt' || gate.status === 'attested') {
+    return (
+      <Box xcss={quietCardStyle}>
+        <Stack space="space.100">
+          <Heading size="xsmall">Receipt matches lock</Heading>
+          <Text size="small">
+            {gate.status === 'attested'
+              ? gate.reason
+              : 'No coding agent has pulled this context, so Done waits for one. If a coding agent works on it, it calls get-context-pack and verify-lock. If nobody used one, record that below; the record only holds for the current lock.'}
+          </Text>
+          {gate.status === 'no-receipt' ? (
+            <ButtonGroup>
+              <Button isDisabled={busy} onClick={onAttest}>
+                No coding agent worked on this
+              </Button>
+            </ButtonGroup>
+          ) : null}
+        </Stack>
+      </Box>
+    );
+  }
+  return (
+    <Box xcss={quietCardStyle}>
+      <Stack space="space.100">
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Heading size="xsmall">Receipt matches lock</Heading>
+          <Lozenge appearance={gate.ready ? 'success' : 'moved'}>{gate.ready ? `${gate.agent}: current` : `${gate.agent}: built on an old version`}</Lozenge>
+        </Inline>
+        <Stack space="space.050">
+          {gate.sections.map((section) => (
+            <Inline key={section.id} space="space.075" alignBlock="center" shouldWrap>
+              <Tag text={STATE_TAG[section.state].text} color={STATE_TAG[section.state].color} />
+              <Text size="small">{section.label}</Text>
+              <Text size="small" color="color.text.subtlest">
+                {section.state === 'missing' ? `lock ${section.currentVersion || ''}` : `read ${section.readVersion || '?'} · lock ${section.currentVersion || '?'}`}
+              </Text>
+            </Inline>
+          ))}
+        </Stack>
+        {gate.otherAgents?.filter((a) => !a.current).length ? (
+          <Text size="small" color="color.text.subtlest">
+            {`Also built on an old version: ${gate.otherAgents.filter((a) => !a.current).map((a) => a.agent).join(', ')}.`}
+          </Text>
+        ) : null}
+      </Stack>
+    </Box>
+  );
+}
+
 function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -318,11 +377,15 @@ function App() {
         title={`Done readiness: ${data.doneReadiness.label}`}
       >
         <Text>
-          {data.doneReadiness.ready
-            ? `${data.counts.sections} sections from ${data.counts.sources} sources, locked ${formatWhen(data.lockedAt)}.${open.length ? ` ${open.length} cosmetic change(s) to look at, none blocking.` : ' Nothing has changed since.'}`
-            : 'The context changed after this work started. Resolve each material change below. The Specmoor workflow validator enforces the same check on the transition to Done.'}
+          {data.doneReadiness.reason === 'drift'
+            ? 'The context changed after this work started. Resolve each material change below. The Specmoor workflow validator enforces the same check on the transition to Done.'
+            : data.doneReadiness.ready
+              ? `${data.doneReadiness.detail || ''} ${data.counts.sections} sections from ${data.counts.sources} sources, locked ${formatWhen(data.lockedAt)}.${open.length ? ` ${open.length} cosmetic change(s) to look at, none blocking.` : ''}`
+              : `${data.doneReadiness.detail} The Specmoor workflow validator enforces the same check on the transition to Done.`}
         </Text>
       </SectionMessage>
+
+      <ReceiptCheck gate={data.receiptGate} busy={busy} onAttest={() => run('attestNoAgent', {}, () => 'Recorded: no coding agent worked on this, for the current lock.')} />
 
       <Text size="small" color="color.text.subtlest">
         {`Lock ${data.lockHash.slice(0, 12)}`}

@@ -1,6 +1,7 @@
 import { getContextDelta, getContextPack, getContextStatus, findImpactedWork } from '../services/receipts.js';
 import { resolveDrift } from '../services/detect.js';
 import { verifyLog } from '../services/ledger.js';
+import { verifyLock } from '../services/gate.js';
 import { addComment, getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
 
 /**
@@ -45,6 +46,12 @@ export async function getContextDeltaAction(payload, context) {
   );
 }
 
+export async function verifyLockAction(payload, context) {
+  return withIssue(payload, (issueKey) =>
+    verifyLock({ issueKey, agentName: payload?.agentName, lockHash: payload?.lockHash || null, accountId: accountIdOf(context) }),
+  );
+}
+
 export async function getContextStatusAction(payload) {
   return withIssue(payload, async (issueKey) => {
     const status = await getContextStatus(issueKey, { checkAccess: true, withText: true });
@@ -56,6 +63,14 @@ export async function getContextStatusAction(payload) {
       counts: status.counts,
       lockHash: status.lockHash,
       doneReadiness: status.doneReadiness.label,
+      receiptCheck: {
+        status: status.receiptGate.status,
+        agent: status.receiptGate.agent,
+        reason: status.receiptGate.reason,
+        staleSections: status.receiptGate.sections
+          .filter((s) => s.state === 'stale' || s.state === 'missing')
+          .map((s) => ({ section: s.label, state: s.state, agentRead: s.readVersion || 'never read', current: s.currentVersion })),
+      },
       sources: status.sources.map((s) => ({ title: s.title, relation: s.relation, pinnedVersion: s.pinnedVersion, sections: s.sections.length })),
       openChanges: status.openChanges.map((c) => ({
         id: c.id,

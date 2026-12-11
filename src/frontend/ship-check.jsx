@@ -16,7 +16,7 @@ import ForgeReconciler, {
   User,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { cardStyle, ErrorBox, FreshnessLozenge } from './shared.jsx';
+import { cardStyle, ErrorBox, formatWhen, FreshnessLozenge } from './shared.jsx';
 
 function Release({ release }) {
   const { counts } = release;
@@ -82,6 +82,69 @@ function Release({ release }) {
   );
 }
 
+/**
+ * Built on an old spec: the reverse lookup from a spec edit to agent work.
+ * Every agent whose latest receipt for a section is not the current version,
+ * done work first.
+ */
+function BuiltOnOldSpec({ data }) {
+  if (!data) return null;
+  const { counts, rows } = data;
+  return (
+    <Box xcss={cardStyle}>
+      <Stack space="space.150">
+        <Inline spread="space-between" alignBlock="center" shouldWrap>
+          <Stack space="space.050">
+            <Heading size="small">Built on an old spec</Heading>
+            <Text size="small" color="color.text.subtle">
+              Agent work whose latest Context Receipt has a section hash that is no longer current. Done stays blocked until the agent reads the new version or a person resolves the difference as needing no code change.
+            </Text>
+          </Stack>
+          <Lozenge appearance={rows.length ? 'moved' : 'success'}>
+            {rows.length ? `${counts.workItems} work item(s), ${counts.agents} agent(s)` : 'All agent work is current'}
+          </Lozenge>
+        </Inline>
+        {rows.length ? (
+          <DynamicTable
+            rowsPerPage={10}
+            head={{
+              cells: [
+                { key: 'item', content: 'Work item' },
+                { key: 'agent', content: 'Agent' },
+                { key: 'section', content: 'Section' },
+                { key: 'versions', content: 'Read → now' },
+                { key: 'why', content: 'Change' },
+                { key: 'when', content: 'Read' },
+              ],
+            }}
+            rows={rows.map((row, index) => ({
+              key: `s-${index}`,
+              cells: [
+                {
+                  key: 'item',
+                  content: (
+                    <Inline space="space.050" alignBlock="center" shouldWrap>
+                      <Link href={`/browse/${row.issueKey}`} openNewTab>
+                        {row.issueKey}
+                      </Link>
+                      {row.done ? <Lozenge appearance="removed">Done</Lozenge> : null}
+                    </Inline>
+                  ),
+                },
+                { key: 'agent', content: <Text size="small">🤖 {row.agent}</Text> },
+                { key: 'section', content: <Text size="small">{`${row.source || ''} › ${row.section || ''}`}</Text> },
+                { key: 'versions', content: <Text size="small">{`${row.readVersion || '?'} → ${row.currentVersion || '?'}`}</Text> },
+                { key: 'why', content: <Text size="small">{row.why || ''}</Text> },
+                { key: 'when', content: <Text size="small">{formatWhen(row.readAt)}</Text> },
+              ],
+            }))}
+          />
+        ) : null}
+      </Stack>
+    </Box>
+  );
+}
+
 function Evaluation() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -108,7 +171,7 @@ function Evaluation() {
           <Stack space="space.050">
             <Heading size="small">Evaluation set</Heading>
             <Text size="small" color="color.text.subtle">
-              Ten work items pinned to different sections of the sample spec, and twelve scripted edits: numbers, negations, may to must, a table row, a deletion, a rename, three cosmetic edits and an unpinned one. Each must flag exactly the right work with the right severity.
+              Ten work items pinned to different sections of the sample spec, and twelve scripted edits: numbers, negations, may to must, a table row, a deletion, a rename, three cosmetic edits and an unpinned one. Each must flag exactly the right work with the right severity. Then fourteen receipt-matches-lock stories must reach the right Done verdict, and every edit must list exactly the agent work it made stale.
             </Text>
           </Stack>
           <Button isDisabled={busy} onClick={run}>
@@ -118,7 +181,19 @@ function Evaluation() {
         <ErrorBox error={error} />
         {result ? (
           <Stack space="space.100">
-            <Lozenge appearance={result.passed === result.edits ? 'success' : 'removed'}>{`${result.passed} of ${result.edits} edits as expected`}</Lozenge>
+            <Inline space="space.100" shouldWrap>
+              <Lozenge appearance={result.passed === result.edits ? 'success' : 'removed'}>{`${result.passed} of ${result.edits} edits as expected`}</Lozenge>
+              {result.receipts ? (
+                <Lozenge appearance={result.receipts.scenariosPassed === result.receipts.scenarios ? 'success' : 'removed'}>
+                  {`${result.receipts.scenariosPassed} of ${result.receipts.scenarios} receipt-matches-lock scenarios`}
+                </Lozenge>
+              ) : null}
+              {result.receipts ? (
+                <Lozenge appearance={result.receipts.reversePassed === result.receipts.reverseEdits ? 'success' : 'removed'}>
+                  {`${result.receipts.reversePassed} of ${result.receipts.reverseEdits} reverse lookups exact`}
+                </Lozenge>
+              ) : null}
+            </Inline>
             <DynamicTable
               head={{ cells: [{ key: 'id', content: 'Edit' }, { key: 'kind', content: 'Kind' }, { key: 'what', content: 'Change' }, { key: 'flagged', content: 'Flagged' }, { key: 'pass', content: 'Result' }] }}
               rows={result.results.map((r) => ({
@@ -132,6 +207,20 @@ function Evaluation() {
                 ],
               }))}
             />
+            {result.receipts ? (
+              <DynamicTable
+                head={{ cells: [{ key: 'id', content: 'Scenario' }, { key: 'what', content: 'Story' }, { key: 'verdict', content: 'Done' }, { key: 'pass', content: 'Result' }] }}
+                rows={result.receipts.results.map((r) => ({
+                  key: r.id,
+                  cells: [
+                    { key: 'id', content: <Text size="small">{`${r.id} ${r.kind}`}</Text> },
+                    { key: 'what', content: <Text size="small">{r.description}</Text> },
+                    { key: 'verdict', content: <Text size="small">{`${r.actual.done ? 'allowed' : 'blocked'} (${r.actual.gate})`}</Text> },
+                    { key: 'pass', content: r.pass ? <Lozenge appearance="success">Pass</Lozenge> : <Lozenge appearance="removed">{`Fail: ${r.mismatches.join(', ')}`}</Lozenge> },
+                  ],
+                }))}
+              />
+            ) : null}
           </Stack>
         ) : null}
       </Stack>
@@ -141,6 +230,7 @@ function Evaluation() {
 
 function App() {
   const [data, setData] = useState(null);
+  const [stale, setStale] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -148,7 +238,9 @@ function App() {
   const load = async () => {
     setError(null);
     try {
-      setData(await invoke('getShipCheck', {}));
+      const [ship, old] = await Promise.all([invoke('getShipCheck', {}), invoke('getStaleAgentWork', {})]);
+      setData(ship);
+      setStale(old);
     } catch (e) {
       setError(e.message || String(e));
     }
@@ -208,6 +300,8 @@ function App() {
 
       {notice ? <Text color="color.text.success">{notice}</Text> : null}
       <ErrorBox error={error} />
+
+      <BuiltOnOldSpec data={stale} />
 
       {data?.releases?.map((release) => (
         <Release key={release.id} release={release} />

@@ -7,6 +7,8 @@ import { compactDiff, describeDiff, wordDiff } from '../lib/diff.js';
 import { truncate } from '../lib/text.js';
 import { buildLockfile } from '../lib/lockfile.js';
 import { recordEvents } from './ledger.js';
+import { evaluateReceiptGate } from '../lib/receiptgate.js';
+import { doneReadiness } from './gate.js';
 
 /**
  * Context Receipts: verified agent reads and explicit human acknowledgements.
@@ -266,7 +268,12 @@ export async function findImpactedWork({ sourceType = 'page', sourceId }) {
 export async function getContextStatus(issueKey, { checkAccess = true, withText = true } = {}) {
   const lock = await repo.getLock(issueKey);
   if (!lock) return { issueKey, locked: false };
-  const [pins, drift, receipts] = await Promise.all([repo.getPins(issueKey), repo.getDrift(issueKey), repo.getLatestReceipts(issueKey)]);
+  const [pins, drift, receipts, attestation] = await Promise.all([
+    repo.getPins(issueKey),
+    repo.getDrift(issueKey),
+    repo.getLatestReceipts(issueKey),
+    repo.getLatestAttestation(issueKey),
+  ]);
   const refs = uniqueSources(pins);
   const access = checkAccess ? await accessFor(refs) : new Map();
   const hidden = (type, id) => access.get(sourceKey(type, id)) === 'denied';
@@ -345,14 +352,14 @@ export async function getContextStatus(issueKey, { checkAccess = true, withText 
   const openChanges = changes.filter((c) => c.status === 'open');
   const material = openChanges.filter((c) => c.severity === 'material').length;
   const { lockHash, lockfile } = buildLockfile(lock, pins);
+  const receiptGate = evaluateReceiptGate({ pins, drift, receipts, lockHash, attestation });
   return {
     issueKey,
     locked: true,
     lockHash,
     lockfile,
-    doneReadiness: material
-      ? { ready: false, label: `Blocked (${material} unresolved material change${material > 1 ? 's' : ''})` }
-      : { ready: true, label: 'Ready' },
+    doneReadiness: doneReadiness(material, receiptGate),
+    receiptGate,
     state: lock.state,
     lockedAt: Number(lock.locked_at),
     lockedBy: lock.locked_by,

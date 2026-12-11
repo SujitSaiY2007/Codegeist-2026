@@ -9,4 +9,5 @@ export {
   resolveChangeAction,
   verifyLogAction,
   postContextCommentAction,
+  verifyLockAction,
 } from './handlers/actions.js';
