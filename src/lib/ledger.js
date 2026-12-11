@@ -18,6 +18,8 @@ export const EVENT_TYPES = [
   'DRIFT_DETECTED',
   'DRIFT_RESOLVED',
   'CONTEXT_REBASED',
+  'LOCK_VERIFIED',
+  'NO_AGENT_ATTESTED',
 ];
 
 /** JSON with sorted keys, so the same event always hashes the same way. */

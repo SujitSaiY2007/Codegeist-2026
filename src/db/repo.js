@@ -342,3 +342,49 @@ export async function insertEvent(event) {
 export async function getEvents(issueKey, limit = 2000) {
   return query(`SELECT * FROM sm_event WHERE issue_key = ? ORDER BY seq ASC LIMIT ${Number(limit) | 0}`, issueKey);
 }
+
+/* ------------------------------------------------- receipt-matches-lock */
+
+/** The latest "no coding agent worked on this" record, with the lock hash it was given for. */
+export async function getLatestAttestation(issueKey) {
+  const rows = await query(
+    "SELECT data, account_id, created_at FROM sm_event WHERE issue_key = ? AND event_type = 'NO_AGENT_ATTESTED' ORDER BY seq DESC LIMIT 1",
+    issueKey,
+  );
+  if (!rows[0]) return null;
+  try {
+    const data = JSON.parse(rows[0].data || '{}');
+    return { lockHash: data.lockHash || null, accountId: rows[0].account_id, at: Number(rows[0].created_at) };
+  } catch {
+    return null;
+  }
+}
+
+export async function getPinsForIssues(issueKeys) {
+  if (!issueKeys.length) return [];
+  return query(`SELECT * FROM sm_pin WHERE issue_key IN (${placeholders(issueKeys)}) ORDER BY issue_key, source_type, source_id, id`, ...issueKeys);
+}
+
+/** Open and resolved changes (without the before and after text) for many work items. */
+export async function getDriftForIssues(issueKeys) {
+  if (!issueKeys.length) return [];
+  return query(
+    `SELECT id, issue_key, source_type, source_id, source_title, section_key, section_title, change_type, severity,
+       severity_reason, from_label, to_label, to_hash, changed_by, status, resolution, reviewed_by, reviewed_at, detected_at
+     FROM sm_drift WHERE issue_key IN (${placeholders(issueKeys)}) AND status IN ('open', 'resolved')`,
+    ...issueKeys,
+  );
+}
+
+/** Latest receipt of every section by every agent, for many work items. */
+export async function getLatestAgentReceiptsForIssues(issueKeys) {
+  if (!issueKeys.length) return [];
+  return query(
+    `SELECT r.* FROM sm_receipt r
+     JOIN (SELECT MAX(id) AS max_id FROM sm_receipt
+           WHERE issue_key IN (${placeholders(issueKeys)}) AND reader_kind = 'agent'
+           GROUP BY issue_key, source_type, source_id, section_key, reader_name) latest
+       ON latest.max_id = r.id`,
+    ...issueKeys,
+  );
+}
