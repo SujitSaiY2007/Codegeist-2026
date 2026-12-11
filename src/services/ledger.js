@@ -41,7 +41,7 @@ export async function recordEvents(issueKey, events) {
   try {
     await appendEvents(issueKey, events);
   } catch (error) {
-    console.error(`ContextLock: could not append ${events.length} event(s) for ${issueKey}`, error.message);
+    console.error(`Specmoor: could not append ${events.length} event(s) for ${issueKey}`, error.message);
   }
 }
 

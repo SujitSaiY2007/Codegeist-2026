@@ -20,19 +20,19 @@ const resolver = new Resolver();
 
 function issueKeyOf(req) {
   const key = req.context?.extension?.issue?.key;
-  if (!key) throw new Error('Open ContextLock from a work item.');
+  if (!key) throw new Error('Open Specmoor from a work item.');
   return key;
 }
 
 function projectKeyOf(req) {
   const key = req.context?.extension?.project?.key;
-  if (!key) throw new Error('Open ContextLock from a project.');
+  if (!key) throw new Error('Open Specmoor from a project.');
   return key;
 }
 
 function pageIdOf(req) {
   const id = req.context?.extension?.content?.id;
-  if (!id) throw new Error('Open ContextLock from a Confluence page.');
+  if (!id) throw new Error('Open Specmoor from a Confluence page.');
   return String(id);
 }
 

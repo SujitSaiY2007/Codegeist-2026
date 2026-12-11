@@ -187,7 +187,7 @@ function App() {
       {!data && !error ? <Spinner label="Loading releases" /> : null}
 
       {data && !hasLocks ? (
-        <SectionMessage title="See ContextLock in two minutes" appearance="discovery">
+        <SectionMessage title="See Specmoor in two minutes" appearance="discovery">
           <Text>
             Create a sample: a checkout spec page in Confluence and three work items in this project that depend on different sections of it. Two start right away, so their context is locked. Then change the spec (refund window 30 to 14 days) and watch the right items, and only those, turn amber.
           </Text>

@@ -2,7 +2,7 @@ import { canonicalJson, sha256 } from './ledger.js';
 import { WHOLE_KEY } from './drift.js';
 
 /**
- * context.lock.json: the deterministic lockfile of one work item, like
+ * specmoor.lock.json: the deterministic lockfile of one work item, like
  * package-lock.json for knowledge. Same pins, same bytes, same hash.
  */
 export function buildLockfile(lock, pins) {

@@ -1,8 +1,8 @@
 {
-  "name": "contextlock",
+  "name": "specmoor",
   "version": "0.1.0",
   "private": true,
-  "description": "ContextLock: context receipts for Jira work. Pins the exact versions of the context each work item was built on, records which person or AI agent read which version, and tells them what changed.",
+  "description": "Specmoor: context receipts for Jira work. Pins the exact versions of the context each work item was built on, records which person or AI agent read which version, and tells them what changed.",
   "license": "MIT",
   "scripts": {
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"test/**/*.test.js\"",

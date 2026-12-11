@@ -17,11 +17,11 @@ export async function validateDone(args) {
     const names = [...new Set(open.map((d) => `${d.source_title} › ${d.section_title}`))].slice(0, 3).join('; ');
     return {
       result: false,
-      errorMessage: `ContextLock: ${material} change(s) to the context this work was built on are not resolved yet (${names}). Resolve them in the ContextLock panel on ${issueKey}, then move it to Done.`,
+      errorMessage: `Specmoor: ${material} change(s) to the context this work was built on are not resolved yet (${names}). Resolve them in the Specmoor panel on ${issueKey}, then move it to Done.`,
     };
   } catch (error) {
     // Never trap work behind an outage of the app itself.
-    console.error(`ContextLock validator failed for ${issueKey}`, error.message);
+    console.error(`Specmoor validator failed for ${issueKey}`, error.message);
     return { result: true };
   }
 }

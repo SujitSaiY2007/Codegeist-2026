@@ -42,7 +42,7 @@ export async function onIssueUpdated(event) {
       await detectSource('issue', issueKey, { changedBy: actor, source });
     }
   } catch (error) {
-    console.error(`ContextLock: issue event for ${issueKey} failed`, error.message);
+    console.error(`Specmoor: issue event for ${issueKey} failed`, error.message);
   }
 }
 
@@ -53,10 +53,10 @@ export async function onPageUpdated(event) {
   try {
     const result = await detectSource('page', String(pageId), { changedBy: event?.atlassianId || null });
     if (result.changes.length) {
-      console.log(`ContextLock: page ${pageId} changed ${result.changes.length} pinned section(s)`);
+      console.log(`Specmoor: page ${pageId} changed ${result.changes.length} pinned section(s)`);
     }
   } catch (error) {
-    console.error(`ContextLock: page event for ${pageId} failed`, error.message);
+    console.error(`Specmoor: page event for ${pageId} failed`, error.message);
   }
 }
 
@@ -80,7 +80,7 @@ export async function onSweep() {
         checked += 1;
       }
     } catch (error) {
-      console.warn(`ContextLock sweep: ${row.source_type} ${row.source_id}: ${error.message}`);
+      console.warn(`Specmoor sweep: ${row.source_type} ${row.source_id}: ${error.message}`);
     }
   }
   return { sources: sources.length, checked };

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 /**
- * Hash chain for the ContextLock event log. Pure, so the chain rules are
+ * Hash chain for the Specmoor event log. Pure, so the chain rules are
  * unit-tested and the same code computes and verifies. This is tamper
  * evidence, not a signature: it shows that recorded events were not edited,
  * reordered or removed after the fact.
@@ -53,7 +53,7 @@ export function eventHash(prevHash, event) {
   );
 }
 
-/** Checks a work item's events (rows from cl_event, ordered by seq). */
+/** Checks a work item's events (rows from sm_event, ordered by seq). */
 export function verifyChain(rows) {
   let prev = GENESIS;
   let expectedSeq = 1;

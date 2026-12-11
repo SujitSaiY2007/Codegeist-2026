@@ -15,18 +15,18 @@ function placeholders(values) {
 /* ----------------------------------------------------------------- locks */
 
 export async function getLock(issueKey) {
-  const rows = await query('SELECT * FROM cl_lock WHERE issue_key = ?', issueKey);
+  const rows = await query('SELECT * FROM sm_lock WHERE issue_key = ?', issueKey);
   return rows[0] || null;
 }
 
 export async function getLocks(issueKeys) {
   if (!issueKeys.length) return [];
-  return query(`SELECT * FROM cl_lock WHERE issue_key IN (${placeholders(issueKeys)})`, ...issueKeys);
+  return query(`SELECT * FROM sm_lock WHERE issue_key IN (${placeholders(issueKeys)})`, ...issueKeys);
 }
 
 export async function upsertLock({ issueKey, issueId, projectKey, summary, accountId, reason, now }) {
   await query(
-    `INSERT INTO cl_lock (issue_key, issue_id, project_key, summary, state, locked_at, locked_by, locked_reason, updated_at)
+    `INSERT INTO sm_lock (issue_key, issue_id, project_key, summary, state, locked_at, locked_by, locked_reason, updated_at)
      VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE issue_id = VALUES(issue_id), project_key = VALUES(project_key),
        summary = VALUES(summary), updated_at = VALUES(updated_at)`,
@@ -43,7 +43,7 @@ export async function upsertLock({ issueKey, issueId, projectKey, summary, accou
 
 export async function setLockState(issueKey, state, now) {
   await query(
-    'UPDATE cl_lock SET state = ?, closed_at = ?, updated_at = ? WHERE issue_key = ?',
+    'UPDATE sm_lock SET state = ?, closed_at = ?, updated_at = ? WHERE issue_key = ?',
     state,
     state === 'closed' ? now : null,
     now,
@@ -52,27 +52,27 @@ export async function setLockState(issueKey, state, now) {
 }
 
 export async function deleteLock(issueKey) {
-  await query('DELETE FROM cl_receipt WHERE issue_key = ?', issueKey);
-  await query('DELETE FROM cl_event WHERE issue_key = ?', issueKey);
-  await query('DELETE FROM cl_drift WHERE issue_key = ?', issueKey);
-  await query('DELETE FROM cl_pin WHERE issue_key = ?', issueKey);
-  await query('DELETE FROM cl_lock WHERE issue_key = ?', issueKey);
+  await query('DELETE FROM sm_receipt WHERE issue_key = ?', issueKey);
+  await query('DELETE FROM sm_event WHERE issue_key = ?', issueKey);
+  await query('DELETE FROM sm_drift WHERE issue_key = ?', issueKey);
+  await query('DELETE FROM sm_pin WHERE issue_key = ?', issueKey);
+  await query('DELETE FROM sm_lock WHERE issue_key = ?', issueKey);
 }
 
 /* ------------------------------------------------------------------ pins */
 
 export async function getPins(issueKey) {
-  return query('SELECT * FROM cl_pin WHERE issue_key = ? ORDER BY source_type, source_id, id', issueKey);
+  return query('SELECT * FROM sm_pin WHERE issue_key = ? ORDER BY source_type, source_id, id', issueKey);
 }
 
 export async function getPinsForSource(sourceType, sourceId) {
-  return query('SELECT * FROM cl_pin WHERE source_type = ? AND source_id = ? ORDER BY issue_key, id', sourceType, sourceId);
+  return query('SELECT * FROM sm_pin WHERE source_type = ? AND source_id = ? ORDER BY issue_key, id', sourceType, sourceId);
 }
 
 /** Inserts a pin unless one exists: re-locking never silently moves a pin. */
 export async function insertPin(pin) {
   await query(
-    `INSERT IGNORE INTO cl_pin (issue_key, source_type, source_id, source_title, source_link, relation,
+    `INSERT IGNORE INTO sm_pin (issue_key, source_type, source_id, source_title, source_link, relation,
        section_key, section_title, version, version_label, content_hash, content_text, pinned_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     pin.issueKey,
@@ -93,7 +93,7 @@ export async function insertPin(pin) {
 
 export async function movePin(pinId, { version, versionLabel, hash, text, title, now }) {
   await query(
-    `UPDATE cl_pin SET version = ?, version_label = ?, content_hash = ?, content_text = ?,
+    `UPDATE sm_pin SET version = ?, version_label = ?, content_hash = ?, content_text = ?,
        section_title = COALESCE(?, section_title), pinned_at = ? WHERE id = ?`,
     version ?? null,
     versionLabel ?? null,
@@ -106,20 +106,20 @@ export async function movePin(pinId, { version, versionLabel, hash, text, title,
 }
 
 export async function updateSourceTitle(sourceType, sourceId, title) {
-  await query('UPDATE cl_pin SET source_title = ? WHERE source_type = ? AND source_id = ?', title, sourceType, sourceId);
+  await query('UPDATE sm_pin SET source_title = ? WHERE source_type = ? AND source_id = ?', title, sourceType, sourceId);
 }
 
 export async function deletePin(pinId) {
-  await query('DELETE FROM cl_pin WHERE id = ?', pinId);
+  await query('DELETE FROM sm_pin WHERE id = ?', pinId);
 }
 
 /** Pins per Confluence page, for the byline. */
 export async function getIssuesPinningSource(sourceType, sourceId) {
   return query(
     `SELECT p.issue_key, l.summary, l.state, MIN(p.version) AS pinned_version, COUNT(*) AS sections,
-       (SELECT COUNT(*) FROM cl_drift d WHERE d.issue_key = p.issue_key AND d.source_type = p.source_type
+       (SELECT COUNT(*) FROM sm_drift d WHERE d.issue_key = p.issue_key AND d.source_type = p.source_type
           AND d.source_id = p.source_id AND d.status = 'open') AS open_drift
-     FROM cl_pin p JOIN cl_lock l ON l.issue_key = p.issue_key
+     FROM sm_pin p JOIN sm_lock l ON l.issue_key = p.issue_key
      WHERE p.source_type = ? AND p.source_id = ? AND p.section_key <> '__whole__'
      GROUP BY p.issue_key, l.summary, l.state
      ORDER BY l.state, p.issue_key`,
@@ -132,20 +132,20 @@ export async function getIssuesPinningSource(sourceType, sourceId) {
 
 export async function getDrift(issueKey, status) {
   if (status) {
-    return query('SELECT * FROM cl_drift WHERE issue_key = ? AND status = ? ORDER BY detected_at DESC', issueKey, status);
+    return query('SELECT * FROM sm_drift WHERE issue_key = ? AND status = ? ORDER BY detected_at DESC', issueKey, status);
   }
-  return query('SELECT * FROM cl_drift WHERE issue_key = ? ORDER BY detected_at DESC LIMIT 100', issueKey);
+  return query('SELECT * FROM sm_drift WHERE issue_key = ? ORDER BY detected_at DESC LIMIT 100', issueKey);
 }
 
 export async function getDriftById(id) {
-  const rows = await query('SELECT * FROM cl_drift WHERE id = ?', id);
+  const rows = await query('SELECT * FROM sm_drift WHERE id = ?', id);
   return rows[0] || null;
 }
 
 export async function countOpenDrift(issueKey) {
   const rows = await query(
     `SELECT COUNT(*) AS n, SUM(CASE WHEN severity = 'material' THEN 1 ELSE 0 END) AS material
-     FROM cl_drift WHERE issue_key = ? AND status = 'open'`,
+     FROM sm_drift WHERE issue_key = ? AND status = 'open'`,
     issueKey,
   );
   return { open: Number(rows[0]?.n || 0), material: Number(rows[0]?.material || 0) };
@@ -153,7 +153,7 @@ export async function countOpenDrift(issueKey) {
 
 export async function getOpenDriftForSection(issueKey, sourceType, sourceId, sectionKey) {
   const rows = await query(
-    "SELECT * FROM cl_drift WHERE issue_key = ? AND source_type = ? AND source_id = ? AND section_key = ? AND status = 'open'",
+    "SELECT * FROM sm_drift WHERE issue_key = ? AND source_type = ? AND source_id = ? AND section_key = ? AND status = 'open'",
     issueKey,
     sourceType,
     sourceId,
@@ -164,7 +164,7 @@ export async function getOpenDriftForSection(issueKey, sourceType, sourceId, sec
 
 export async function insertDrift(drift) {
   const rows = await query(
-    `INSERT INTO cl_drift (issue_key, source_type, source_id, source_title, source_link, relation, section_key,
+    `INSERT INTO sm_drift (issue_key, source_type, source_id, source_title, source_link, relation, section_key,
        section_title, change_type, severity, severity_reason, change_markers, from_version, to_version, from_label, to_label, to_hash,
        before_text, after_text, changed_by, after_done, detected_at, status)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')`,
@@ -197,7 +197,7 @@ export async function insertDrift(drift) {
 /** A newer change to a section that already has open drift supersedes it. */
 export async function supersedeDrift(id, drift) {
   await query(
-    `UPDATE cl_drift SET change_type = ?, severity = ?, severity_reason = ?, change_markers = ?, to_version = ?, to_label = ?, to_hash = ?, after_text = ?,
+    `UPDATE sm_drift SET change_type = ?, severity = ?, severity_reason = ?, change_markers = ?, to_version = ?, to_label = ?, to_hash = ?, after_text = ?,
        changed_by = ?, after_done = ?, detected_at = ?, section_title = COALESCE(?, section_title) WHERE id = ?`,
     drift.changeType,
     drift.severity,
@@ -217,7 +217,7 @@ export async function supersedeDrift(id, drift) {
 
 export async function closeDrift(id, { status, resolution = null, ref = null, accountId, note, now }) {
   await query(
-    `UPDATE cl_drift SET status = ?, resolution = ?, resolution_ref = ?, reviewed_by = ?, review_note = ?, reviewed_at = ?
+    `UPDATE sm_drift SET status = ?, resolution = ?, resolution_ref = ?, reviewed_by = ?, review_note = ?, reviewed_at = ?
      WHERE id = ? AND status = 'open'`,
     status,
     resolution,
@@ -237,7 +237,7 @@ export async function getDriftSummaryForIssues(issueKeys) {
        SUM(CASE WHEN status = 'open' AND severity = 'material' THEN 1 ELSE 0 END) AS open_material,
        SUM(CASE WHEN status = 'open' AND severity = 'material' AND after_done = 1 THEN 1 ELSE 0 END) AS open_after_done,
        SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved
-     FROM cl_drift WHERE issue_key IN (${placeholders(issueKeys)}) GROUP BY issue_key`,
+     FROM sm_drift WHERE issue_key IN (${placeholders(issueKeys)}) GROUP BY issue_key`,
     ...issueKeys,
   );
 }
@@ -247,7 +247,7 @@ export async function getDriftSummaryForIssues(issueKeys) {
 export async function insertReceipts(receipts) {
   for (const read of receipts) {
     await query(
-      `INSERT INTO cl_receipt (issue_key, source_type, source_id, section_key, version, version_label, content_hash,
+      `INSERT INTO sm_receipt (issue_key, source_type, source_id, section_key, version, version_label, content_hash,
          reader_kind, reader_name, account_id, read_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       read.issueKey,
@@ -268,8 +268,8 @@ export async function insertReceipts(receipts) {
 /** Latest receipt of every section by every reader (agents by name, people by account). */
 export async function getLatestReceipts(issueKey) {
   return query(
-    `SELECT r.* FROM cl_receipt r
-     JOIN (SELECT MAX(id) AS max_id FROM cl_receipt WHERE issue_key = ?
+    `SELECT r.* FROM sm_receipt r
+     JOIN (SELECT MAX(id) AS max_id FROM sm_receipt WHERE issue_key = ?
            GROUP BY source_type, source_id, section_key, reader_kind,
              CASE WHEN reader_kind = 'agent' THEN reader_name ELSE account_id END) latest
        ON latest.max_id = r.id
@@ -282,7 +282,7 @@ export async function countReceiptsForIssues(issueKeys) {
   if (!issueKeys.length) return [];
   return query(
     `SELECT issue_key, COUNT(DISTINCT reader_name) AS readers, MAX(read_at) AS last_read
-     FROM cl_receipt WHERE issue_key IN (${placeholders(issueKeys)}) GROUP BY issue_key`,
+     FROM sm_receipt WHERE issue_key IN (${placeholders(issueKeys)}) GROUP BY issue_key`,
     ...issueKeys,
   );
 }
@@ -291,7 +291,7 @@ export async function countReceiptsForIssues(issueKeys) {
 export async function getActiveSources(limit = 50) {
   return query(
     `SELECT p.source_type, p.source_id, MAX(p.version) AS version, MAX(p.version_label) AS version_label
-     FROM cl_pin p JOIN cl_lock l ON l.issue_key = p.issue_key
+     FROM sm_pin p JOIN sm_lock l ON l.issue_key = p.issue_key
      WHERE l.state = 'active'
      GROUP BY p.source_type, p.source_id
      ORDER BY MAX(l.updated_at) DESC
@@ -300,13 +300,13 @@ export async function getActiveSources(limit = 50) {
 }
 
 export async function getLocksForProject(projectKey) {
-  return query('SELECT * FROM cl_lock WHERE project_key = ? ORDER BY updated_at DESC LIMIT 200', projectKey);
+  return query('SELECT * FROM sm_lock WHERE project_key = ? ORDER BY updated_at DESC LIMIT 200', projectKey);
 }
 
 /** The newest sample spec page that work in this project depends on. */
 export async function findSamplePage(projectKey, titlePrefix) {
   const rows = await query(
-    `SELECT p.source_id, p.source_title FROM cl_pin p JOIN cl_lock l ON l.issue_key = p.issue_key
+    `SELECT p.source_id, p.source_title FROM sm_pin p JOIN sm_lock l ON l.issue_key = p.issue_key
      WHERE l.project_key = ? AND p.source_type = 'page' AND p.source_title LIKE ?
      ORDER BY p.pinned_at DESC LIMIT 1`,
     projectKey,
@@ -318,13 +318,13 @@ export async function findSamplePage(projectKey, titlePrefix) {
 /* ---------------------------------------------------------------- events */
 
 export async function getLastEvent(issueKey) {
-  const rows = await query('SELECT seq, hash FROM cl_event WHERE issue_key = ? ORDER BY seq DESC LIMIT 1', issueKey);
+  const rows = await query('SELECT seq, hash FROM sm_event WHERE issue_key = ? ORDER BY seq DESC LIMIT 1', issueKey);
   return rows[0] || null;
 }
 
 export async function insertEvent(event) {
   await query(
-    `INSERT INTO cl_event (issue_key, seq, event_type, actor_kind, actor_name, account_id, data, created_at, prev_hash, hash)
+    `INSERT INTO sm_event (issue_key, seq, event_type, actor_kind, actor_name, account_id, data, created_at, prev_hash, hash)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     event.issueKey,
     event.seq,
@@ -340,5 +340,5 @@ export async function insertEvent(event) {
 }
 
 export async function getEvents(issueKey, limit = 2000) {
-  return query(`SELECT * FROM cl_event WHERE issue_key = ? ORDER BY seq ASC LIMIT ${Number(limit) | 0}`, issueKey);
+  return query(`SELECT * FROM sm_event WHERE issue_key = ? ORDER BY seq ASC LIMIT ${Number(limit) | 0}`, issueKey);
 }

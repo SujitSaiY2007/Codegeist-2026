@@ -6,7 +6,7 @@ import { classifyChange } from './classify.js';
  * The evaluation set: one spec, ten work items that depend on different
  * sections of it, and twelve scripted edits with the outcome each must
  * produce. It runs as unit tests and as a scorecard on Ship check, so
- * anyone can see that ContextLock flags exactly the right work and never
+ * anyone can see that Specmoor flags exactly the right work and never
  * lets a negation or a number pass as cosmetic.
  */
 

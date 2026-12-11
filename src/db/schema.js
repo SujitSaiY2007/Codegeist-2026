@@ -1,7 +1,7 @@
 import { migrationRunner } from '@forge/sql';
 
 /**
- * ContextLock schema. Every statement is idempotent, and migrations are
+ * Specmoor schema. Every statement is idempotent, and migrations are
  * applied lazily by the first function that touches storage, so the app works
  * the moment it is installed instead of waiting for the hourly trigger.
  */
@@ -120,7 +120,14 @@ const runner = migrationRunner
   .enqueue('v002_create_pin', CREATE_PIN)
   .enqueue('v003_create_drift', CREATE_DRIFT)
   .enqueue('v004_create_receipt', CREATE_RECEIPT)
-  .enqueue('v005_create_event', CREATE_EVENT);
+  .enqueue('v005_create_event', CREATE_EVENT)
+  // Renamed from ContextLock to Specmoor: move the original cl_ tables to sm_
+  // so existing installs keep their data and new installs end up the same.
+  .enqueue('v006_rename_lock', 'RENAME TABLE cl_lock TO sm_lock')
+  .enqueue('v007_rename_pin', 'RENAME TABLE cl_pin TO sm_pin')
+  .enqueue('v008_rename_drift', 'RENAME TABLE cl_drift TO sm_drift')
+  .enqueue('v009_rename_receipt', 'RENAME TABLE cl_receipt TO sm_receipt')
+  .enqueue('v010_rename_event', 'RENAME TABLE cl_event TO sm_event');
 
 let ready = null;
 
@@ -137,6 +144,6 @@ export function ensureSchema() {
 /** Scheduled trigger and install hook: applies pending migrations. */
 export async function applyMigrations() {
   const applied = await ensureSchema();
-  console.log('ContextLock migrations applied:', applied);
+  console.log('Specmoor migrations applied:', applied);
   return applied;
 }
