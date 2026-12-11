@@ -1,71 +1,71 @@
 modules:
   jira:issuePanel:
-    - key: contextlock-issue-panel
+    - key: specmoor-issue-panel
       resource: issue-panel
       resolver:
         function: resolver
       render: native
-      title: ContextLock
+      title: Specmoor
       icon: resource:static-assets;icon.svg
   jira:projectPage:
-    - key: contextlock-ship-check
+    - key: specmoor-ship-check
       resource: ship-check
       resolver:
         function: resolver
       render: native
-      title: ContextLock Ship check
+      title: Specmoor Ship check
       icon: resource:static-assets;icon.svg
   confluence:contentBylineItem:
-    - key: contextlock-byline
+    - key: specmoor-byline
       resource: byline
       resolver:
         function: resolver
       render: native
-      title: ContextLock
+      title: Specmoor
       tooltip: Work items built on this page
       icon: resource:static-assets;icon.svg
   jira:workflowValidator:
-    - key: contextlock-done-validator
-      name: ContextLock - context reviewed
+    - key: specmoor-done-validator
+      name: Specmoor - context reviewed
       description: Blocks the transition while a material change to the context this work was built on is not resolved.
       function: validateDone
   trigger:
-    - key: contextlock-issue-updated
+    - key: specmoor-issue-updated
       function: onIssueUpdated
       events:
         - avi:jira:updated:issue
       filter:
         ignoreSelf: true
-    - key: contextlock-page-updated
+    - key: specmoor-page-updated
       function: onPageUpdated
       events:
         - avi:confluence:updated:page
         - avi:confluence:snapshotted:page
         - avi:confluence:published:page
-    - key: contextlock-installed
+    - key: specmoor-installed
       function: onInstalled
       events:
         - avi:forge:installed:app
   scheduledTrigger:
-    - key: contextlock-sweep
+    - key: specmoor-sweep
       function: onSweep
       interval: fiveMinute
-    - key: contextlock-migrations
+    - key: specmoor-migrations
       function: runMigrations
       interval: hour
   sql:
     - key: main
       engine: mysql
   rovo:agent:
-    - key: context-steward
-      name: Context Steward
+    - key: specmoor-steward
+      name: Specmoor Steward
       description: Explains what changed in the context a Jira work item was built on, who built on the old version, and what to redo.
       icon: resource:static-assets;icon.svg
       prompt: |
-        You are the Context Steward for ContextLock. ContextLock pins the exact version and SHA-256
+        You are the Specmoor Steward for Specmoor. Specmoor pins the exact version and SHA-256
         of every section of context a Jira work item was built on (Confluence spec sections, the parent
         epic, linked work items, acceptance criteria). It keeps Context Receipts, which are verified
-        reads by agents (every section ContextLock handed to an agent) and explicit acknowledgements by
+        reads by agents (every section Specmoor handed to an agent) and explicit acknowledgements by
         people, in a hash-chained event log.
 
         How to answer:
@@ -85,10 +85,10 @@ modules:
         7. If asked whether the record can be trusted, call verify-context-log. Call it tamper-evident,
            never signed.
 
-        Rules: never invent changes, versions or readers; only report what the actions return. ContextLock
+        Rules: never invent changes, versions or readers; only report what the actions return. Specmoor
         cannot see people reading Confluence in another tab, so never claim it knows who read a page unless
         a receipt says so. Coding agents pull updates by calling get-context-delta; nothing is pushed to them.
-        If an action returns an error, say so in one sentence and suggest the ContextLock panel on the work item.
+        If an action returns an error, say so in one sentence and suggest the Specmoor panel on the work item.
       conversationStarters:
         - What changed in the context of this work item?
         - Which work is built on this page?
@@ -103,8 +103,8 @@ modules:
         - verify-context-log
         - post-context-comment
   rovo:mcp:
-    - key: contextlock-mcp
-      name: ContextLock
+    - key: specmoor-mcp
+      name: Specmoor
       tools:
         - get-context-pack
         - get-context-delta
@@ -201,7 +201,7 @@ modules:
       name: Verify context log
       function: verifyAction
       actionVerb: GET
-      description: Verifies the hash chain of a work item's ContextLock event log and says whether any recorded event was changed, reordered or removed.
+      description: Verifies the hash chain of a work item's Specmoor event log and says whether any recorded event was changed, reordered or removed.
       inputs:
         issueKey:
           title: Work item key

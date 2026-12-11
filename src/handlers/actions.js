@@ -4,8 +4,8 @@ import { verifyLog } from '../services/ledger.js';
 import { addComment, getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
 
 /**
- * Rovo actions. The same actions are the tools of the ContextLock MCP server,
- * so the Context Steward agent in Rovo and coding agents such as Claude Code
+ * Rovo actions. The same actions are the tools of the Specmoor MCP server,
+ * so the Specmoor Steward agent in Rovo and coding agents such as Claude Code
  * or Cursor work from one implementation. Inputs come from a language model,
  * so every work item key is checked against the caller's own access, and the
  * caller's identity always comes from the Forge context, never from inputs.
@@ -29,7 +29,7 @@ async function withIssue(payload, run) {
   try {
     return await run(issueKey);
   } catch (error) {
-    return { error: `ContextLock could not finish this for ${issueKey}: ${error.message}` };
+    return { error: `Specmoor could not finish this for ${issueKey}: ${error.message}` };
   }
 }
 
@@ -48,7 +48,7 @@ export async function getContextDeltaAction(payload, context) {
 export async function getContextStatusAction(payload) {
   return withIssue(payload, async (issueKey) => {
     const status = await getContextStatus(issueKey, { checkAccess: true, withText: true });
-    if (!status.locked) return { issueKey, locked: false, guidance: 'This work item has no context lock yet. It is created when the item moves to In Progress, or from the ContextLock panel.' };
+    if (!status.locked) return { issueKey, locked: false, guidance: 'This work item has no context lock yet. It is created when the item moves to In Progress, or from the Specmoor panel.' };
     return {
       issueKey,
       state: status.state === 'closed' ? 'done' : 'in progress',
@@ -87,7 +87,7 @@ export async function findImpactedWorkAction(payload) {
     }
     return { ...impact, items: visible };
   } catch (error) {
-    return { error: `ContextLock could not read impact for page ${pageId}: ${error.message}` };
+    return { error: `Specmoor could not read impact for page ${pageId}: ${error.message}` };
   }
 }
 
@@ -121,7 +121,7 @@ export async function postContextCommentAction(payload) {
       type: 'doc',
       version: 1,
       content: [
-        { type: 'paragraph', content: [{ type: 'text', text: 'ContextLock: the context this work was built on changed', marks: [{ type: 'strong' }] }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Specmoor: the context this work was built on changed', marks: [{ type: 'strong' }] }] },
         { type: 'paragraph', content: [{ type: 'text', text: message }] },
         ...(changes.length
           ? [

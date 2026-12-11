@@ -10,8 +10,8 @@ import { recordEvents } from './ledger.js';
 
 /**
  * Context Receipts: verified agent reads and explicit human acknowledgements.
- * An agent gets a receipt for every section ContextLock hands it (pack or
- * delta); a person gets one when they acknowledge or resolve. ContextLock
+ * An agent gets a receipt for every section Specmoor hands it (pack or
+ * delta); a person gets one when they acknowledge or resolve. Specmoor
  * cannot see someone reading Confluence in another tab, so it never claims
  * to. MCP is pull-based: agents call get-context-delta (the guardrail tells
  * them when), nothing is pushed to them.

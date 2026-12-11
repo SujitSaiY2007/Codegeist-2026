@@ -287,7 +287,7 @@ function App() {
     run('getPanel', {});
   }, []);
 
-  if (!data && !error) return <Spinner label="Loading ContextLock" />;
+  if (!data && !error) return <Spinner label="Loading Specmoor" />;
   if (!data) return <ErrorBox error={error} />;
 
   if (!data.locked) {
@@ -295,7 +295,7 @@ function App() {
       <Stack space="space.150">
         <SectionMessage title="No context lock yet" appearance="information">
           <Text>
-            ContextLock pins the exact version of every spec section, parent and linked item this work is built on when it moves to In Progress. Link a Confluence page in the description, then lock it now or start the work.
+            Specmoor pins the exact version of every spec section, parent and linked item this work is built on when it moves to In Progress. Link a Confluence page in the description, then lock it now or start the work.
           </Text>
         </SectionMessage>
         <ButtonGroup>
@@ -320,7 +320,7 @@ function App() {
         <Text>
           {data.doneReadiness.ready
             ? `${data.counts.sections} sections from ${data.counts.sources} sources, locked ${formatWhen(data.lockedAt)}.${open.length ? ` ${open.length} cosmetic change(s) to look at, none blocking.` : ' Nothing has changed since.'}`
-            : 'The context changed after this work started. Resolve each material change below. The ContextLock workflow validator enforces the same check on the transition to Done.'}
+            : 'The context changed after this work started. Resolve each material change below. The Specmoor workflow validator enforces the same check on the transition to Done.'}
         </Text>
       </SectionMessage>
 
@@ -346,7 +346,7 @@ function App() {
         <ReceiptsTable sources={data.sources} />
       </Drawer>
 
-      <Drawer title="context.lock.json" open={drawer === 'lockfile'} onToggle={() => toggle('lockfile')}>
+      <Drawer title="specmoor.lock.json" open={drawer === 'lockfile'} onToggle={() => toggle('lockfile')}>
         <CodeBlock language="json" text={JSON.stringify(data.lockfile, null, 2)} />
       </Drawer>
 
@@ -355,7 +355,7 @@ function App() {
       </Drawer>
 
       <Drawer title="Agent guardrail" open={drawer === 'guardrail'} onToggle={() => toggle('guardrail')}>
-        <Text size="small">Paste this into CLAUDE.md, AGENTS.md or .cursorrules so coding agents pull context from ContextLock and check for changes before they commit.</Text>
+        <Text size="small">Paste this into CLAUDE.md, AGENTS.md or .cursorrules so coding agents pull context from Specmoor and check for changes before they commit.</Text>
         <CodeBlock language="markdown" text={data.guardrail} shouldWrapLongLines />
       </Drawer>
 

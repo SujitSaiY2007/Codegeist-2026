@@ -6,12 +6,12 @@ import { EVAL_SPEC } from '../lib/evalset.js';
 
 /**
  * One-click sample: the evaluation-set checkout spec as a real page, and three
- * work items that depend on different parts of it, so anyone can see ContextLock work on an empty site
+ * work items that depend on different parts of it, so anyone can see Specmoor work on an empty site
  * in two minutes. Everything is created as the person who clicks, so it
  * respects their permissions and shows their name in the history.
  */
 
-export const SAMPLE_TITLE = 'Checkout spec (ContextLock sample)';
+export const SAMPLE_TITLE = 'Checkout spec (Specmoor sample)';
 
 
 async function json(response, what) {
@@ -161,7 +161,7 @@ export async function simulateSpecChange({ pageId }) {
       status: 'current',
       title: page.title,
       body: { representation: 'storage', value: after },
-      version: { number: page.version.number + 1, message: 'Refund window changed (ContextLock sample)' },
+      version: { number: page.version.number + 1, message: 'Refund window changed (Specmoor sample)' },
     }),
   });
   await json(update, 'Updating the sample spec');

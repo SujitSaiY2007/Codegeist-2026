@@ -1,6 +1,6 @@
-# ContextLock
+# Specmoor
 
-**Context receipts for Jira work.** ContextLock is a lockfile for knowledge: it pins the exact version and SHA-256 of every section of context a work item is built on, keeps a tamper-evident record of which agent pulled which version and which person acknowledged it, and tells each of them precisely what changed since.
+**Context receipts for Jira work.** Specmoor is a lockfile for knowledge: it pins the exact version and SHA-256 of every section of context a work item is built on, keeps a tamper-evident record of which agent pulled which version and which person acknowledged it, and tells each of them precisely what changed since.
 
 > PAY-142 was built against version 3 of the checkout spec. The spec is on version 5. Nobody told the developer, or the coding agent that wrote half the code.
 
@@ -10,15 +10,15 @@ Built on Atlassian Forge for [Codegeist 2026](https://codegeist2026.devpost.com/
 
 | | |
 |---|---|
-| **Lock** | When a work item moves to In Progress, ContextLock pins every section of the Confluence pages it links (or only the linked heading, for `#anchor` links), its parent epic, its linked work items and its acceptance criteria: version, SHA-256 and text, in Forge SQL. The result is a deterministic `context.lock.json` with a lock hash. |
-| **Context Receipts** | Verified agent reads plus explicit human acknowledgements. An agent gets a receipt for every section ContextLock hands it through `get-context-pack` or `get-context-delta`; a person gets one by acknowledging or resolving. ContextLock does not claim to see people reading Confluence in another tab. |
+| **Lock** | When a work item moves to In Progress, Specmoor pins every section of the Confluence pages it links (or only the linked heading, for `#anchor` links), its parent epic, its linked work items and its acceptance criteria: version, SHA-256 and text, in Forge SQL. The result is a deterministic `specmoor.lock.json` with a lock hash. |
+| **Context Receipts** | Verified agent reads plus explicit human acknowledgements. An agent gets a receipt for every section Specmoor hands it through `get-context-pack` or `get-context-delta`; a person gets one by acknowledging or resolving. Specmoor does not claim to see people reading Confluence in another tab. |
 | **Event log** | Every lock, pack, retrieval, acknowledgement, detected change, resolution and rebase is an event that stores the SHA-256 of the previous one. **Verify log** recomputes the chain and shows any event that was changed, reordered or removed. Tamper-evident, not signed. |
 | **Detect** | A Confluence edit (or a Jira edit to a pinned epic or linked item) is diffed section by section against every lock that pins it. Sections keep their identity through an explicit heading id (such as `REF-01`), else the heading path; renames are matched by unchanged text. **Every wording change is material.** Only whitespace, case, formatting and punctuation outside numbers are cosmetic. Negations, numbers, dates and obligations are shown as markers that explain the change, never used to pass it. |
-| **Re-sync agents** | MCP is pull-based. `get-context-delta` returns only what changed since that agent's own last receipt, with a word diff against the exact version it read. The **agent guardrail** (four lines for `CLAUDE.md`, `AGENTS.md` or `.cursorrules`) tells the agent to pull context from ContextLock and to call the delta before every commit or pull request. |
+| **Re-sync agents** | MCP is pull-based. `get-context-delta` returns only what changed since that agent's own last receipt, with a word diff against the exact version it read. The **agent guardrail** (four lines for `CLAUDE.md`, `AGENTS.md` or `.cursorrules`) tells the agent to pull context from Specmoor and to call the delta before every commit or pull request. |
 | **Resolve and gate** | Each change is resolved with an outcome (code updated, no change needed, not relevant), a required note and an optional pull request or test reference; the lock is then rebased to the new version. Both are logged. The panel shows **Done readiness**, and the Jira workflow validator enforces the same check on the transition to Done. |
 | **Ship check** | A project page lists every release with each item's context freshness, and flags work that **shipped on context that changed afterwards**. |
 | **Evaluation set** | Ten work items and twelve scripted edits (two numbers, two negations, may to must, a table row, a deletion, a rename, three cosmetic edits, one unpinned edit), run as unit tests and as a scorecard on Ship check. |
-| **Explain** | The **Context Steward** Rovo agent explains what changed, who built on the old version, and what to redo; it can post that as a comment, record a resolution, and verify the log. |
+| **Explain** | The **Specmoor Steward** Rovo agent explains what changed, who built on the old version, and what to redo; it can post that as a comment, record a resolution, and verify the log. |
 
 ## Architecture
 
@@ -29,8 +29,8 @@ In Progress ──────────┘        (always re-read live,      
                                 idempotent)                  ├─ Ship check project page
                                │                             ├─ Done validator
                                ▼                             └─ Rovo agent + MCP tools
-                     Forge SQL: cl_lock, cl_pin, cl_drift,
-                     cl_receipt, cl_event (hash chain)
+                     Forge SQL: sm_lock, sm_pin, sm_drift,
+                     sm_receipt, sm_event (hash chain)
 ```
 
 - `src/lib/` is pure and unit-tested: storage-format and ADF section splitting with explicit section ids, hashing, link parsing (including tiny links and heading anchors), LCS word diff, material/cosmetic classification, drift computation, the event hash chain, the lockfile and the evaluation set.
@@ -75,18 +75,18 @@ After changing scopes or modules, run `forge deploy` then `forge install --demo-
 
 ## Try it (testing steps for judges)
 
-1. Open any company-managed Jira project, then **Apps → ContextLock Ship check** and select **Create sample**. It creates a "Checkout spec" page in your first Confluence space and three work items: one depends on the whole spec, one only on its *Refunds* section, one only on *Receipts*. The first two start right away, so their context is locked.
-2. Open one of the started items. The **ContextLock** panel lists what it was built on.
+1. Open any company-managed Jira project, then **Apps → Specmoor Ship check** and select **Create sample**. It creates a "Checkout spec" page in your first Confluence space and three work items: one depends on the whole spec, one only on its *Refunds* section, one only on *Receipts*. The first two start right away, so their context is locked.
+2. Open one of the started items. The **Specmoor** panel lists what it was built on.
 3. Back on Ship check, select **Change the sample spec**: the refund window changes from 30 to 14 days. The two items that depend on *Refunds* turn amber; the *Receipts* item does not.
-4. Open an amber item: **Done readiness: Blocked**, the word diff (30 → 14), the "number" marker, and who built on the old version. Open **context.lock.json** and **Event log** (with chain verification) in the panel.
-5. Ask Rovo, with the **Context Steward** agent: "What changed in the context of this work item?"
+4. Open an amber item: **Done readiness: Blocked**, the word diff (30 → 14), the "number" marker, and who built on the old version. Open **specmoor.lock.json** and **Event log** (with chain verification) in the panel.
+5. Ask Rovo, with the **Specmoor Steward** agent: "What changed in the context of this work item?"
 6. Select **Resolve**, choose an outcome and add a note: the lock rebases and Done readiness turns Ready.
 7. On Ship check, select **Run evaluation** to see the 12 scripted edits score 12 of 12.
-8. Optional, to have Jira enforce the gate: in a company-managed project's workflow, add the **ContextLock - context reviewed** validator to the transition to Done.
+8. Optional, to have Jira enforce the gate: in a company-managed project's workflow, add the **Specmoor - context reviewed** validator to the transition to Done.
 
 ## Connect a coding agent (MCP)
 
-A site admin enables external access in **Atlassian Administration → Apps → Sites → (site) → Connected apps → ContextLock**. The MCP endpoint is `https://mcp.atlassian.com/forge/<app id>` (the UUID after `ari:cloud:ecosystem::app/` in `manifest.yml`). Tools: `get-context-pack`, `get-context-delta`, `get-context-status`, `find-impacted-work`, `verify-context-log`. Copy the **Agent guardrail** from the issue panel into your repo so the agent knows to use them.
+A site admin enables external access in **Atlassian Administration → Apps → Sites → (site) → Connected apps → Specmoor**. The MCP endpoint is `https://mcp.atlassian.com/forge/<app id>` (the UUID after `ari:cloud:ecosystem::app/` in `manifest.yml`). Tools: `get-context-pack`, `get-context-delta`, `get-context-status`, `find-impacted-work`, `verify-context-log`. Copy the **Agent guardrail** from the issue panel into your repo so the agent knows to use them.
 
 ## Status and known limits
 

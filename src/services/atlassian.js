@@ -3,7 +3,7 @@ import api, { route } from '@forge/api';
 /**
  * Thin wrappers over the Jira and Confluence REST APIs. Triggers run as the
  * app; anything that shows content to a person checks that person's own
- * access first (see canUserViewPage), so ContextLock never reveals a page
+ * access first (see canUserViewPage), so Specmoor never reveals a page
  * section to someone who cannot open the page.
  */
 

@@ -32,7 +32,7 @@ function App() {
         </Text>
       ) : (
         <Text size="small" color="color.text.subtle">
-          Link this page from a Jira work item. When the work starts, ContextLock pins this page's sections, and edits here will flag that work.
+          Link this page from a Jira work item. When the work starts, Specmoor pins this page's sections, and edits here will flag that work.
         </Text>
       )}
       {items.map((item) => (
