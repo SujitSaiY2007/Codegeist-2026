@@ -23,8 +23,9 @@ function issueKeyFrom(payload) {
   return ISSUE_KEY.test(raw) ? raw : null;
 }
 
-async function withIssue(payload, run) {
+async function withIssue(payload, run, name = 'action') {
   const issueKey = issueKeyFrom(payload);
+  console.log(`specmoor ${name}: issue=${issueKey || 'none'} agent=${String(payload?.agentName || '').slice(0, 40) || 'none'}`);
   if (!issueKey) return { error: 'Give a Jira work item key such as PAY-142, or open a work item first.' };
   if ((await issueAccess(issueKey)) === 'denied') return { error: `You do not have access to ${issueKey}.` };
   try {
@@ -37,19 +38,19 @@ async function withIssue(payload, run) {
 export async function getContextPackAction(payload, context) {
   return withIssue(payload, (issueKey) =>
     getContextPack({ issueKey, readerName: payload?.agentName, readerKind: 'agent', accountId: accountIdOf(context) }),
-  );
+  'get-context-pack');
 }
 
 export async function getContextDeltaAction(payload, context) {
   return withIssue(payload, (issueKey) =>
     getContextDelta({ issueKey, readerName: payload?.agentName, readerKind: 'agent', accountId: accountIdOf(context) }),
-  );
+  'get-context-delta');
 }
 
 export async function verifyLockAction(payload, context) {
   return withIssue(payload, (issueKey) =>
     verifyLock({ issueKey, agentName: payload?.agentName, lockHash: payload?.lockHash || null, accountId: accountIdOf(context) }),
-  );
+  'verify-lock');
 }
 
 export async function getContextStatusAction(payload) {

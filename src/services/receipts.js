@@ -239,9 +239,10 @@ export async function getContextDelta({ issueKey, readerName, readerKind = 'agen
     issueKey,
     reader,
     since: new Date(lastRead).toISOString(),
-    status: changed.length ? 'stale' : 'fresh',
+    status: changed.length ? 'caught-up' : 'fresh',
+    receiptsUpdated: fresh.length,
     guidance: changed.length
-      ? `${changed.length} section(s) changed since you last read them. Re-check any code or decisions that rely on them before you finish.`
+      ? `${changed.length} section(s) changed since you last read them. This call recorded ${fresh.length} new receipt(s) at the current version, so your receipts now match what you were just given. Update any code or decisions that rely on the changed text, then call verify-lock with the same agent name.`
       : 'Nothing you read has changed since your last receipt.',
     changed,
   };
