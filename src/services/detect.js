@@ -3,6 +3,7 @@ import { loadSource, sourceKey } from './sources.js';
 import { computeDrift, WHOLE_KEY } from '../lib/drift.js';
 import { classifyChange } from '../lib/classify.js';
 import { recordEvents } from './ledger.js';
+import { notifySpecChange } from './notify.js';
 
 function groupBy(items, keyOf) {
   const groups = new Map();
@@ -74,7 +75,7 @@ async function recordChange({ lock, change, source, changedBy, now }) {
       },
     },
   ]);
-  return { ...drift, id };
+  return { ...drift, id, superseded: Boolean(open) };
 }
 
 /**
@@ -100,10 +101,15 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
     const lock = locks.get(issueKey);
     if (!lock) continue;
     const { changes, unchanged } = computeDrift(issuePins, live.sections);
+    const issueChanges = [];
     for (const change of changes) {
       const result = await recordChange({ lock, change, source: live, changedBy: changedBy || live.changedBy, now });
-      if (result) recorded.push(result);
+      if (result) {
+        recorded.push(result);
+        issueChanges.push(result);
+      }
     }
+    if (issueChanges.length) await notifySpecChange(lock, issueChanges);
     // A section edited back to its pinned text no longer needs a review.
     for (const { pin } of unchanged) {
       const open = await repo.getOpenDriftForSection(issueKey, sourceType, sourceId, pin.section_key);
