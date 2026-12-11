@@ -2,6 +2,8 @@ import api, { route } from '@forge/api';
 import { captureLock } from './lock.js';
 import { detectSource } from './detect.js';
 import { getSiteBaseUrl } from './atlassian.js';
+import { describeSpecChange } from '../lib/samplemessage.js';
+import { emailEnabled } from '../lib/notify.js';
 import { EVAL_SPEC } from '../lib/evalset.js';
 
 /**
@@ -150,9 +152,10 @@ export async function simulateSpecChange({ pageId }) {
   const response = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}?body-format=storage`);
   const page = await json(response, 'Reading the sample spec');
   const before = page.body?.storage?.value || '';
-  const after = before.includes('within 30 days')
-    ? before.replace('within 30 days', 'within 14 days')
-    : before.replace('within 14 days', 'within 30 days');
+  // Toggles 30 <-> 14 days, so the demo can be repeated. Going back to the
+  // pinned text closes the open change instead of flagging a new one.
+  const shrink = before.includes('within 30 days');
+  const after = shrink ? before.replace('within 30 days', 'within 14 days') : before.replace('within 14 days', 'within 30 days');
   const update = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`, {
     method: 'PUT',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -166,5 +169,22 @@ export async function simulateSpecChange({ pageId }) {
   });
   await json(update, 'Updating the sample spec');
   const result = await detectSource('page', String(pageId), { userFallback: true });
-  return { pageId: String(pageId), changes: result.changes.length };
+  return {
+    pageId: String(pageId),
+    pageTitle: page.title,
+    from: shrink ? 30 : 14,
+    to: shrink ? 14 : 30,
+    changes: result.changes.length,
+    flaggedIssues: result.flaggedIssues || [],
+    revertedIssues: result.revertedIssues || [],
+    emailed: result.emailed || [],
+    message: describeSpecChange({
+      from: shrink ? 30 : 14,
+      to: shrink ? 14 : 30,
+      flaggedIssues: result.flaggedIssues || [],
+      revertedIssues: result.revertedIssues || [],
+      emailed: result.emailed || [],
+      emailOn: emailEnabled(process.env.SPECMOOR_EMAIL),
+    }),
+  };
 }

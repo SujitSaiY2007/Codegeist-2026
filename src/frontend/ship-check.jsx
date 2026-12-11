@@ -290,7 +290,7 @@ function App() {
         <Button appearance={hasLocks ? 'default' : 'primary'} isDisabled={busy} onClick={() => act('createSample', (r) => `Created ${r.issues.join(', ')} and the page "${r.pageTitle}".`)}>
           Create sample
         </Button>
-        <Button isDisabled={busy} onClick={() => act('simulateChange', (r) => `Spec edited: the refund window changed. ${r.changes} pinned section(s) flagged.`)}>
+        <Button isDisabled={busy} onClick={() => act('simulateChange', (r) => r.message || `Spec edited: ${r.changes} pinned section(s) flagged.`)}>
           Change the sample spec
         </Button>
         <Button appearance="subtle" isDisabled={busy} onClick={() => act('getShipCheck', () => 'Refreshed.')}>

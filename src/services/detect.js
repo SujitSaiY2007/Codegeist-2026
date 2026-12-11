@@ -85,7 +85,7 @@ async function recordChange({ lock, change, source, changedBy, now }) {
  */
 export async function detectSource(sourceType, sourceId, { changedBy = null, userFallback = false, source = null } = {}) {
   const pins = await repo.getPinsForSource(sourceType, sourceId);
-  if (!pins.length) return { sourceType, sourceId, checked: 0, changes: [] };
+  if (!pins.length) return { sourceType, sourceId, checked: 0, changes: [], flaggedIssues: [], revertedIssues: [], emailed: [] };
 
   const live = source || (await loadSource(sourceType, sourceId, { userFallback }));
   if (live.title && pins.some((pin) => pin.source_title !== live.title)) {
@@ -96,6 +96,8 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
   const locks = new Map((await repo.getLocks([...byIssue.keys()])).map((lock) => [lock.issue_key, lock]));
   const now = Date.now();
   const recorded = [];
+  const reverted = [];
+  const emailed = [];
 
   for (const [issueKey, issuePins] of byIssue) {
     const lock = locks.get(issueKey);
@@ -109,11 +111,15 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
         issueChanges.push(result);
       }
     }
-    if (issueChanges.length) await notifySpecChange(lock, issueChanges);
+    if (issueChanges.length) {
+      const email = await notifySpecChange(lock, issueChanges);
+      if (email.sent) emailed.push(issueKey);
+    }
     // A section edited back to its pinned text no longer needs a review.
     for (const { pin } of unchanged) {
       const open = await repo.getOpenDriftForSection(issueKey, sourceType, sourceId, pin.section_key);
       if (open) {
+        reverted.push(issueKey);
         await repo.closeDrift(open.id, { status: 'reverted', accountId: null, note: 'Section returned to its pinned text', now });
         await recordEvents(issueKey, [
           { type: 'DRIFT_RESOLVED', actorKind: 'system', at: now, data: { changeId: String(open.id), section: pin.section_key, outcome: 'reverted' } },
@@ -122,7 +128,15 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
     }
   }
 
-  return { sourceType, sourceId, checked: byIssue.size, changes: recorded };
+  return {
+    sourceType,
+    sourceId,
+    checked: byIssue.size,
+    changes: recorded,
+    flaggedIssues: [...new Set(recorded.map((change) => change.issueKey))],
+    revertedIssues: [...new Set(reverted)],
+    emailed,
+  };
 }
 
 /** Re-checks every source one work item depends on ("Check now"). */
