@@ -81,3 +81,28 @@ export function buildNotification({ issueKey, summary = '', changes, afterDone =
     to: { assignee: true, watchers: true, reporter: false, voters: false },
   };
 }
+
+/** Why Jira refused an email, from the /notify response. */
+export function refusalReason(status, bodyText = '') {
+  if (status === 403 && /outgoing e?mails? (are )?disabled/i.test(bodyText)) return 'outgoing-mail-off';
+  if (status === 403) return 'forbidden';
+  return `http-${status}`;
+}
+
+/**
+ * The "Email alerts" line on Ship check, from the switch and the latest
+ * email attempt on this site (a CHANGE_NOTIFIED or CHANGE_NOTIFY_REFUSED event).
+ */
+export function emailAlertStatus({ enabled = true, last = null } = {}) {
+  if (!enabled) return { state: 'off', label: 'Off', text: 'Turned off for this environment (SPECMOOR_EMAIL).' };
+  if (!last) return { state: 'on', label: 'On', text: 'Jira emails the assignee and watchers when a spec change is flagged.' };
+  if (last.type === 'CHANGE_NOTIFIED') return { state: 'on', label: 'On', text: 'Jira emails the assignee and watchers when a spec change is flagged. The last one was sent.' };
+  if (last.reason === 'outgoing-mail-off') {
+    return {
+      state: 'blocked',
+      label: 'Off on this site',
+      text: 'Outgoing email is turned off on this site, so Jira did not send the last alert. A site admin can turn it on in Jira settings > System > Outgoing mail. Changes are still flagged here and in the work item panel.',
+    };
+  }
+  return { state: 'blocked', label: 'Not sent', text: `Jira refused the last alert (${last.reason || 'unknown reason'}). Changes are still flagged here and in the work item panel.` };
+}

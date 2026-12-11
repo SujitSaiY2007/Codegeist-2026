@@ -54,3 +54,20 @@ test('SPECMOOR_EMAIL switch', () => {
   assert.equal(emailEnabled('on'), true);
   for (const off of ['off', 'OFF', 'false', '0', 'no']) assert.equal(emailEnabled(off), false);
 });
+
+import { emailAlertStatus, refusalReason } from '../src/lib/notify.js';
+
+test('outgoing mail off is recognised from the Jira 403', () => {
+  assert.equal(refusalReason(403, '{"errorMessages":["Outgoing emails disabled."],"errors":{}}'), 'outgoing-mail-off');
+  assert.equal(refusalReason(403, '{"errorMessages":["Nope"]}'), 'forbidden');
+  assert.equal(refusalReason(500, ''), 'http-500');
+});
+
+test('Email alerts line on Ship check', () => {
+  assert.equal(emailAlertStatus({ enabled: false }).label, 'Off');
+  assert.equal(emailAlertStatus({}).state, 'on');
+  assert.equal(emailAlertStatus({ last: { type: 'CHANGE_NOTIFIED' } }).state, 'on');
+  const off = emailAlertStatus({ last: { type: 'CHANGE_NOTIFY_REFUSED', reason: 'outgoing-mail-off' } });
+  assert.equal(off.label, 'Off on this site');
+  assert.match(off.text, /Outgoing mail/);
+});

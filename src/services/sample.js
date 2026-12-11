@@ -184,6 +184,7 @@ export async function simulateSpecChange({ pageId }) {
       flaggedIssues: result.flaggedIssues || [],
       revertedIssues: result.revertedIssues || [],
       emailed: result.emailed || [],
+      emailRefused: result.emailRefused || [],
       emailOn: emailEnabled(process.env.SPECMOOR_EMAIL),
     }),
   };

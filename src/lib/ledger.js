@@ -21,6 +21,7 @@ export const EVENT_TYPES = [
   'LOCK_VERIFIED',
   'NO_AGENT_ATTESTED',
   'CHANGE_NOTIFIED',
+  'CHANGE_NOTIFY_REFUSED',
 ];
 
 /** JSON with sorted keys, so the same event always hashes the same way. */
