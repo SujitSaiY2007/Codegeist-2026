@@ -43,12 +43,18 @@ function adfDescription(intro, links, criteria) {
 }
 
 async function pickSpace(spaceKey) {
-  const response = spaceKey
-    ? await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}&limit=1`)
-    : await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?type=global&status=current&limit=25`);
-  const data = await json(response, 'Finding a Confluence space');
-  const space = (data?.results || [])[0];
-  if (!space) throw new Error('No Confluence space found. Create a space first, then try again.');
+  if (spaceKey) {
+    const data = await json(await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}&limit=1`), 'Finding a Confluence space');
+    const space = (data?.results || [])[0];
+    if (!space) throw new Error(`No Confluence space with key ${spaceKey} that you can see.`);
+    return space;
+  }
+  // Newer sites create team spaces with types such as "collaboration" or "knowledge_base", not
+  // only "global", so list every current space and prefer any non-personal one.
+  const data = await json(await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?status=current&limit=50`), 'Finding a Confluence space');
+  const spaces = data?.results || [];
+  const space = spaces.find((s) => s.type === 'global') || spaces.find((s) => s.type !== 'personal') || spaces[0];
+  if (!space) throw new Error('No Confluence space found. In Confluence, select Spaces > Create space (any name), then select Create sample again.');
   return space;
 }
 
