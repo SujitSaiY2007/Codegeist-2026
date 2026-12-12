@@ -325,6 +325,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const [drawer, setDrawer] = useState(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const toggle = (name) => setDrawer(drawer === name ? null : name);
 
   const run = async (name, payload, after) => {
@@ -378,19 +379,25 @@ function App() {
       >
         <Text>
           {data.doneReadiness.reason === 'drift'
-            ? 'The context changed after this work started. Resolve each material change below. The Specmoor workflow validator enforces the same check on the transition to Done.'
+            ? 'The context changed after this work started. Resolve each material change below.'
             : data.doneReadiness.ready
               ? `${data.doneReadiness.detail || ''} ${data.counts.sections} sections from ${data.counts.sources} sources, locked ${formatWhen(data.lockedAt)}.${open.length ? ` ${open.length} cosmetic change(s) to look at, none blocking.` : ''}`
-              : `${data.doneReadiness.detail} The Specmoor workflow validator enforces the same check on the transition to Done.`}
+              : data.doneReadiness.detail}
         </Text>
+        {data.doneReadiness.ready ? null : <Text size="small">The Specmoor workflow validator enforces this check on the transition to Done.</Text>}
       </SectionMessage>
 
       <ReceiptCheck gate={data.receiptGate} busy={busy} onAttest={() => run('attestNoAgent', {}, () => 'Recorded: no coding agent worked on this, for the current lock.')} />
 
-      <Text size="small" color="color.text.subtlest">
-        {`Lock ${data.lockHash.slice(0, 12)}`}
-        {data.counts.agentReaders ? ` · pulled by ${data.counts.agentReaders} agent${data.counts.agentReaders > 1 ? 's' : ''}` : ' · no agent has pulled this context yet'}
-      </Text>
+      <Inline spread="space-between" alignBlock="center">
+        <Text size="small" color="color.text.subtlest">
+          {`Lock ${data.lockHash.slice(0, 12)}`}
+          {data.counts.agentReaders ? ` · pulled by ${data.counts.agentReaders} agent${data.counts.agentReaders > 1 ? 's' : ''}` : ' · no agent has pulled this context yet'}
+        </Text>
+        <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => run('getPanel', {}, () => 'Refreshed.')}>
+          Refresh
+        </Button>
+      </Inline>
 
       {open.length ? (
         <Stack space="space.150">
@@ -449,10 +456,25 @@ function App() {
         <Button isDisabled={busy} appearance="subtle" onClick={() => run('markRead', {}, () => 'Acknowledged: you have a receipt for the pinned context.')}>
           Acknowledge context
         </Button>
-        <Button isDisabled={busy} appearance="subtle" onClick={() => run('resetLock', {}, () => 'Lock removed.')}>
-          Reset lock
-        </Button>
+        {confirmReset ? null : (
+          <Button isDisabled={busy} appearance="subtle" onClick={() => setConfirmReset(true)}>
+            Reset lock
+          </Button>
+        )}
       </ButtonGroup>
+      {confirmReset ? (
+        <SectionMessage appearance="warning" title="Reset the lock?">
+          <Text>This deletes the lock, its receipts, open changes and event log for this work item, and cannot be undone. The next lock pins whatever the context says then.</Text>
+          <ButtonGroup>
+            <Button appearance="danger" isDisabled={busy} onClick={() => { setConfirmReset(false); run('resetLock', {}, () => 'Lock removed.'); }}>
+              Reset lock
+            </Button>
+            <Button appearance="subtle" onClick={() => setConfirmReset(false)}>
+              Cancel
+            </Button>
+          </ButtonGroup>
+        </SectionMessage>
+      ) : null}
     </Stack>
   );
 }
