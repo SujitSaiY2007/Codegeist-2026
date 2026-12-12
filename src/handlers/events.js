@@ -4,6 +4,8 @@ import { getIssue } from '../services/atlassian.js';
 import { captureLock } from '../services/lock.js';
 import { detectSource } from '../services/detect.js';
 import { loadSource } from '../services/sources.js';
+import { gateForIssue } from '../services/gate.js';
+import { recordEvents } from '../services/ledger.js';
 
 const WATCHED_FIELDS = new Set(['description', 'summary', 'Link', 'IssueParentAssociation', 'Parent', 'parent']);
 
@@ -30,6 +32,7 @@ export async function onIssueUpdated(event) {
         await captureLock(issueKey, { accountId: actor, reason: lock ? 'resumed' : 'started' });
         if (lock?.state === 'closed') await repo.setLockState(issueKey, 'active', Date.now());
       } else if (category === 'done' && lock) {
+        await recordDoneWhileBlocked(issueKey, actor);
         await repo.setLockState(issueKey, 'closed', Date.now());
       }
     }
@@ -43,6 +46,30 @@ export async function onIssueUpdated(event) {
     }
   } catch (error) {
     console.error(`Specmoor: issue event for ${issueKey} failed`, error.message);
+  }
+}
+
+/**
+ * Jira does not let apps attach a workflow validator themselves (ECO-911), so
+ * on a workflow without the Specmoor validator a work item can still reach
+ * Done while the gate says Blocked. When that happens it is recorded in the
+ * hash-chained log, and the panel, the sidebar and Ship check show it, so no
+ * item closes past the gate without a trace.
+ */
+async function recordDoneWhileBlocked(issueKey, actor) {
+  try {
+    const loaded = await gateForIssue(issueKey);
+    if (!loaded || loaded.readiness.ready) return;
+    await recordEvents(issueKey, [
+      {
+        type: 'DONE_WHILE_BLOCKED',
+        actorKind: 'human',
+        accountId: actor,
+        data: { lockHash: loaded.lockHash, readiness: loaded.readiness.label, material: loaded.material, gate: loaded.gate.status },
+      },
+    ]);
+  } catch (error) {
+    console.warn(`Specmoor: could not check Done readiness for ${issueKey}: ${error.message}`);
   }
 }
 

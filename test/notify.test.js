@@ -24,12 +24,18 @@ test('no email when every change was already open', () => {
 });
 
 test('one email per work item, sent to assignee and watchers only', () => {
-  const body = buildNotification({ issueKey: 'PAY-1', summary: 'Refund flow', changes: [change(), change({ id: 2, severity: 'minor' })], baseUrl: 'https://x.atlassian.net/' });
+  const body = buildNotification({ issueKey: 'PAY-1', summary: 'Refund flow', changes: [change(), change({ id: 2 })], baseUrl: 'https://x.atlassian.net/' });
   assert.deepEqual(body.to, { assignee: true, watchers: true, reporter: false, voters: false });
   assert.match(body.subject, /^\[Specmoor\] The spec behind PAY-1 changed: 2 sections to review$/);
-  assert.match(body.textBody, /1 material change, 1 minor change/);
+  assert.match(body.textBody, /2 material changes/);
   assert.match(body.textBody, /https:\/\/x\.atlassian\.net\/browse\/PAY-1/);
   assert.match(body.textBody, /Done stays blocked/);
+});
+
+test('cosmetic changes never email', () => {
+  assert.equal(buildNotification({ issueKey: 'PAY-1', changes: [change({ severity: 'cosmetic' })] }), null);
+  const body = buildNotification({ issueKey: 'PAY-1', changes: [change(), change({ id: 2, severity: 'cosmetic' })] });
+  assert.match(body.subject, /1 section to review$/);
 });
 
 test('email never quotes the spec, its title or section names', () => {

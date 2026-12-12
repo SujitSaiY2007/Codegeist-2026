@@ -24,11 +24,13 @@ export async function getShipCheck(projectKey) {
   );
 
   const keys = issues.map((issue) => issue.key);
-  const [locks, drift, receipts] = await Promise.all([
+  const [locks, drift, receipts, bypassed] = await Promise.all([
     repo.getLocks(keys),
     repo.getDriftSummaryForIssues(keys),
     repo.countReceiptsForIssues(keys),
+    repo.getEventsForIssues(keys, ['DONE_WHILE_BLOCKED']),
   ]);
+  const doneWhileBlocked = new Set(bypassed.map((e) => e.issue_key));
   const lockBy = new Map(locks.map((l) => [l.issue_key, l]));
   const driftBy = new Map(drift.map((d) => [d.issue_key, d]));
   const receiptsBy = new Map(receipts.map((r) => [r.issue_key, r]));
@@ -52,6 +54,7 @@ export async function getShipCheck(projectKey) {
       materialChanges: Number(d.open_material || 0),
       resolved: Number(d.resolved || 0),
       readers: Number(receiptsBy.get(issue.key)?.readers || 0),
+      doneWhileBlocked: doneWhileBlocked.has(issue.key) && issue.fields?.status?.statusCategory?.key === 'done',
     };
   });
 
@@ -61,6 +64,7 @@ export async function getShipCheck(projectKey) {
     drifted: items.filter((i) => i.freshness === 'drifted').length,
     shippedStale: items.filter((i) => i.freshness === 'shipped-stale').length,
     unlocked: items.filter((i) => i.freshness === 'unlocked').length,
+    doneWhileBlocked: items.filter((i) => i.doneWhileBlocked).length,
   });
 
   const releases = relevant.length

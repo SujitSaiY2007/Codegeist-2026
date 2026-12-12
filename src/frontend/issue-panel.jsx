@@ -20,7 +20,8 @@ import ForgeReconciler, {
   User,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { cardStyle, Diff, ErrorBox, formatWhen, quietCardStyle, SeverityLozenge } from './shared.jsx';
+import { nextStepFor } from '../lib/nextstep.js';
+import { cardStyle, Diff, ErrorBox, formatWhen, quietCardStyle, SeverityLozenge, StewardButton, useRovo } from './shared.jsx';
 
 const OUTCOMES = [
   { label: 'Code updated', value: 'code-updated' },
@@ -319,6 +320,51 @@ function ReceiptCheck({ gate, busy, onAttest }) {
   );
 }
 
+/**
+ * The next thing to do on this work item, with one click to the Specmoor
+ * Steward in Rovo. Sites without Rovo (free sites) get the built-in sample
+ * agent on the sample work items, or the MCP route for a real coding agent.
+ */
+function NextStep({ data, busy, onSample, onNotice }) {
+  const rovoOn = useRovo();
+  const step = nextStepFor(data);
+  if (!step) return null;
+  const showSample = data.isSample && step.sample.length > 0;
+  return (
+    <Box xcss={cardStyle}>
+      <Stack space="space.100">
+        <Heading size="xsmall">{step.title}</Heading>
+        <Text size="small">{step.text}</Text>
+        <ButtonGroup>
+          {rovoOn !== false
+            ? step.steward.map((s) => (
+                <StewardButton key={s.label} prompt={s.prompt} appearance={s.primary ? 'primary' : 'default'} isDisabled={busy} onFallback={onNotice}>
+                  {s.label}
+                </StewardButton>
+              ))
+            : null}
+          {showSample
+            ? step.sample.map((s) => (
+                <Button key={s.step} appearance={rovoOn === false && s === step.sample[0] ? 'primary' : 'subtle'} isDisabled={busy} onClick={() => onSample(s.step)}>
+                  {s.label}
+                </Button>
+              ))
+            : null}
+        </ButtonGroup>
+        {rovoOn !== false ? (
+          <Text size="small" color="color.text.subtlest">{`Opens Rovo with the Specmoor Steward and asks: “${step.steward[0].prompt}”`}</Text>
+        ) : (
+          <Text size="small" color="color.text.subtlest">
+            {data.isSample
+              ? 'Rovo is not on this site, so the sample agent stands in for a coding agent: it calls the same code as the get-context-pack, get-context-delta and verify-lock MCP tools, and its receipts are labelled Sample agent.'
+              : 'Rovo is not on this site. Connect a coding agent such as Claude Code or Cursor over MCP (see the README), or record below that no coding agent worked on this.'}
+          </Text>
+        )}
+      </Stack>
+    </Box>
+  );
+}
+
 function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -386,6 +432,21 @@ function App() {
         </Text>
         {data.doneReadiness.ready ? null : <Text size="small">The Specmoor workflow validator enforces this check on the transition to Done.</Text>}
       </SectionMessage>
+
+      {data.doneWhileBlocked ? (
+        <SectionMessage appearance="error" title="Moved to Done while blocked">
+          <Text>
+            {`Moved to Done ${formatWhen(data.doneWhileBlocked.at)} while Specmoor showed ${data.doneWhileBlocked.readiness || 'Blocked'}. This is recorded in the event log and flagged on Ship check. To have Jira refuse the move instead, add the Specmoor validator to the Done transition (Ship check lists the steps).`}
+          </Text>
+        </SectionMessage>
+      ) : null}
+
+      <NextStep
+        data={data}
+        busy={busy}
+        onNotice={setNotice}
+        onSample={(step) => run('sampleAgent', { step }, (r) => r.message)}
+      />
 
       <ReceiptCheck gate={data.receiptGate} busy={busy} onAttest={() => run('attestNoAgent', {}, () => 'Recorded: no coding agent worked on this, for the current lock.')} />
 

@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Heading, Inline, Link, Lozenge, Spinner, Stack, Text } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { ErrorBox, quietCardStyle } from './shared.jsx';
+import { ErrorBox, quietCardStyle, StewardButton, useRovo } from './shared.jsx';
 
 /** Confluence byline: which work is built on this page, and on which version. */
 function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [hint, setHint] = useState(null);
+  const rovoOn = useRovo();
 
   useEffect(() => {
     invoke('getByline', {})
@@ -63,6 +65,12 @@ function App() {
           ))}
         </Stack>
       ) : null}
+      {items.length && rovoOn ? (
+        <StewardButton prompt="Which work is built on this page, and which agent work is on an old version of it?" onFallback={setHint}>
+          Ask the Specmoor Steward
+        </StewardButton>
+      ) : null}
+      {hint ? <Text size="small">{hint}</Text> : null}
     </Stack>
   );
 }

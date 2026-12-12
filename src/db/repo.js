@@ -403,3 +403,27 @@ export async function getLatestAgentReceiptsForIssues(issueKeys) {
     ...issueKeys,
   );
 }
+
+/* ------------------------------------------------------------ judge tour */
+
+/** Events of the given types for many work items, oldest first. */
+export async function getEventsForIssues(issueKeys, types) {
+  if (!issueKeys.length || !types.length) return [];
+  return query(
+    `SELECT issue_key, event_type, actor_name, account_id, data, created_at FROM sm_event
+     WHERE issue_key IN (${placeholders(issueKeys)}) AND event_type IN (${placeholders(types)})
+     ORDER BY created_at ASC LIMIT 2000`,
+    ...issueKeys,
+    ...types,
+  );
+}
+
+/** True when this work item's lock pins a page whose title starts with the prefix (the one-click sample). */
+export async function pinsPageTitled(issueKey, titlePrefix) {
+  const rows = await query(
+    "SELECT 1 AS hit FROM sm_pin WHERE issue_key = ? AND source_type = 'page' AND source_title LIKE ? LIMIT 1",
+    issueKey,
+    `${titlePrefix}%`,
+  );
+  return rows.length > 0;
+}

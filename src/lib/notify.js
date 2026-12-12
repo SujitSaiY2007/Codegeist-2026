@@ -18,9 +18,16 @@
 
 export const MAX_SUBJECT = 255;
 
-/** Picks the changes that should trigger an email for one work item. */
+const COSMETIC = new Set(['cosmetic', 'minor']);
+
+/**
+ * Picks the changes that should trigger an email for one work item: newly
+ * opened material changes. A cosmetic change (formatting, case, punctuation,
+ * a renamed heading) never blocks Done, so it never emails either; it still
+ * shows in the panel.
+ */
 export function changesToNotify(changes) {
-  return (changes || []).filter((change) => change && !change.superseded);
+  return (changes || []).filter((change) => change && !change.superseded && !COSMETIC.has(change.severity));
 }
 
 /** Reads the SPECMOOR_EMAIL environment variable; anything but off/false/0/no means on. */

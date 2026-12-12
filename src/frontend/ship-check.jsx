@@ -9,14 +9,13 @@ import ForgeReconciler, {
   Link,
   Lozenge,
   ProgressBar,
-  SectionMessage,
   Spinner,
   Stack,
   Text,
   User,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { cardStyle, ErrorBox, formatWhen, FreshnessLozenge } from './shared.jsx';
+import { cardStyle, ErrorBox, formatWhen, FreshnessLozenge, quietCardStyle, StewardButton, useRovo } from './shared.jsx';
 
 function Release({ release }) {
   const { counts } = release;
@@ -34,6 +33,7 @@ function Release({ release }) {
             <Lozenge appearance="moved">{counts.drifted} changed</Lozenge>
             <Lozenge appearance="removed">{counts.shippedStale} shipped on old context</Lozenge>
             <Lozenge>{counts.unlocked} not locked</Lozenge>
+            {counts.doneWhileBlocked ? <Lozenge appearance="removed">{`${counts.doneWhileBlocked} moved to Done while blocked`}</Lozenge> : null}
           </Inline>
         </Inline>
         {release.confidence !== null ? (
@@ -67,7 +67,17 @@ function Release({ release }) {
                 ),
               },
               { key: 'status', content: <Text size="small">{item.status}</Text> },
-              { key: 'context', content: <FreshnessLozenge freshness={item.freshness} /> },
+              {
+                key: 'context',
+                content: item.doneWhileBlocked ? (
+                  <Inline space="space.050" shouldWrap>
+                    <FreshnessLozenge freshness={item.freshness} />
+                    <Lozenge appearance="removed">Done while blocked</Lozenge>
+                  </Inline>
+                ) : (
+                  <FreshnessLozenge freshness={item.freshness} />
+                ),
+              },
               {
                 key: 'changes',
                 content: <Text size="small">{item.openChanges ? `${item.materialChanges} material, ${item.openChanges - item.materialChanges} cosmetic` : '–'}</Text>,
@@ -145,7 +155,7 @@ function BuiltOnOldSpec({ data }) {
   );
 }
 
-function Evaluation() {
+function Evaluation({ onRun }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -154,6 +164,7 @@ function Evaluation() {
     setError(null);
     try {
       setResult(await invoke('runEvaluation', {}));
+      if (onRun) onRun();
     } catch (e) {
       setError(e.message || String(e));
     } finally {
@@ -228,6 +239,91 @@ function Evaluation() {
   );
 }
 
+/**
+ * The judge tour: every Specmoor feature in order, ticked off from what the
+ * sample's event log already records, so the next thing to try is always
+ * at the top of Ship check.
+ */
+function Tour({ tour, busy, onAct, onNotice, evaluated }) {
+  const rovoOn = useRovo();
+  if (!tour) return null;
+  const { state, focus } = tour;
+  const item = focus ? (
+    <Link href={`/browse/${focus}`} openNewTab>
+      {focus}
+    </Link>
+  ) : (
+    <Text>the Refunds work item</Text>
+  );
+  const agentHow =
+    rovoOn === false
+      ? 'Rovo is not on this site, so select Run the sample agent there (or connect a coding agent over MCP).'
+      : 'Select Ask the Steward to read it as the coding agent: Rovo opens with the Specmoor Steward, which pulls the context pack as agent Rovo.';
+  const steps = [
+    { key: 'sample', title: 'Create the sample', text: 'Create a checkout spec page in your first Confluence space and three work items in this project that depend on different sections of it. Two start right away, so their context is locked.', done: state.sample, action: { label: 'Create sample', name: 'createSample' } },
+    { key: 'agentRead', title: 'A coding agent reads the spec', text: `Open the item, look at the Specmoor panel (Done readiness: Blocked, no agent receipt), then: ${agentHow} Done readiness turns Ready.`, done: state.agentRead, link: true },
+    { key: 'specChanged', title: 'The spec changes', text: 'Select Change the sample spec (refund window 30 to 14 days). Only the work built on Refunds turns amber, the agent’s receipt goes stale, Built on an old spec lists it, and Jira emails the assignee and watchers.', done: state.specChanged, action: { label: 'Change the sample spec', name: 'simulateChange' } },
+    { key: 'explain', title: 'Ask the Steward why it matters', text: 'In the panel, select Ask the Steward what changed: it names the section, both versions, the exact words, who built on the old version and what to redo. It can post that as a comment when you ask.', done: null, link: true },
+    { key: 'resolved', title: 'Resolve the change', text: 'Select Resolve, choose Code updated and add a note. The lock rebases, but Done stays blocked: the agent still has the old version.', done: state.resolved, link: true },
+    { key: 'caughtUp', title: 'The agent catches up', text: 'Ask the Steward for the delta (only what changed, with a word diff), then to verify the lock. verify-lock says current and Done readiness reads Ready.', done: state.caughtUp, link: true },
+    { key: 'cosmetic', title: 'The contrast: a cosmetic edit', text: 'Select Make a cosmetic edit (refund to Refund). It shows as cosmetic, Done readiness does not move, and no email goes out.', done: state.cosmetic, action: { label: 'Make a cosmetic edit', name: 'simulateCosmetic' } },
+    { key: 'done', title: 'Move it to Done', text: 'Move the item to Done. Without the optional validator (steps at the bottom), a move past a Blocked gate is still recorded and flagged red here and in the sidebar.', done: state.done, link: true },
+    { key: 'proof', title: 'Check the proof', text: 'In the panel, open Event log (the hash chain is verified) and specmoor.lock.json. Below, select Run evaluation: 12 of 12 edits, 14 of 14 scenarios, 12 of 12 reverse lookups.', done: evaluated || null },
+  ];
+  const next = steps.find((step) => step.done === false);
+  return (
+    <Box xcss={cardStyle}>
+      <Stack space="space.150">
+        <Inline spread="space-between" alignBlock="center" shouldWrap>
+          <Stack space="space.050">
+            <Heading size="small">Tour: every feature in about ten minutes</Heading>
+            <Text size="small" color="color.text.subtle">
+              Ticks come from the sample&apos;s own event log. Follow them in order; the next step is highlighted.
+            </Text>
+          </Stack>
+          <Lozenge appearance={next ? 'inprogress' : 'success'}>{`${steps.filter((step) => step.done).length} of ${steps.length}`}</Lozenge>
+        </Inline>
+        {steps.map((step, index) => {
+          const body = (
+            <Stack space="space.050">
+              <Inline space="space.100" alignBlock="center" shouldWrap>
+                <Text weight="bold">{`${step.done ? '\u2713' : step.done === null ? '\u2022' : '\u25cb'} ${index + 1}. ${step.title}`}</Text>
+                {step.link && focus ? item : null}
+                {step === next ? <Lozenge appearance="new">Next</Lozenge> : null}
+              </Inline>
+              {step.done ? null : <Text size="small">{step.text}</Text>}
+              {step === next && step.action ? (
+                <ButtonGroup>
+                  <Button appearance="primary" isDisabled={busy} onClick={() => onAct(step.action.name)}>
+                    {step.action.label}
+                  </Button>
+                </ButtonGroup>
+              ) : null}
+              {step.key === 'specChanged' && state.specChanged && rovoOn && tour.pageId ? (
+                <ButtonGroup>
+                  <StewardButton prompt={`Which work is built on Confluence page ${tour.pageId}, and which agent work is on an old version of it?`} onFallback={onNotice}>
+                    Ask the Steward which work is affected
+                  </StewardButton>
+                </ButtonGroup>
+              ) : null}
+            </Stack>
+          );
+          return step === next ? (
+            <Box key={step.key} xcss={quietCardStyle}>
+              {body}
+            </Box>
+          ) : (
+            <Box key={step.key}>{body}</Box>
+          );
+        })}
+        <Text size="small" color="color.text.subtlest">
+          Also: the spec page byline in Confluence lists the work built on it, and a real coding agent (Claude Code, Cursor) can do steps 2 and 6 over MCP with get-context-pack, get-context-delta and verify-lock.
+        </Text>
+      </Stack>
+    </Box>
+  );
+}
+
 function EnforceDone() {
   const [open, setOpen] = useState(false);
   return (
@@ -251,9 +347,17 @@ function EnforceDone() {
   );
 }
 
+const DESCRIBE = {
+  createSample: (r) => `Created ${r.issues.join(', ')} and the page "${r.pageTitle}".`,
+  simulateChange: (r) => r.message || `Spec edited: ${r.changes} pinned section(s) flagged.`,
+  simulateCosmetic: (r) => r.message,
+};
+
 function App() {
   const [data, setData] = useState(null);
   const [stale, setStale] = useState(null);
+  const [tour, setTour] = useState(null);
+  const [evaluated, setEvaluated] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -261,9 +365,14 @@ function App() {
   const load = async () => {
     setError(null);
     try {
-      const [ship, old] = await Promise.all([invoke('getShipCheck', {}), invoke('getStaleAgentWork', {})]);
+      const [ship, old, steps] = await Promise.all([
+        invoke('getShipCheck', {}),
+        invoke('getStaleAgentWork', {}),
+        invoke('getTour', {}).catch(() => null),
+      ]);
       setData(ship);
       setStale(old);
+      setTour(steps);
     } catch (e) {
       setError(e.message || String(e));
     }
@@ -275,7 +384,7 @@ function App() {
     setNotice(null);
     try {
       const result = await invoke(name, {});
-      setNotice(describe(result));
+      setNotice(describe ? describe(result) : result?.message || 'Done.');
       await load();
     } catch (e) {
       setError(e.message || String(e));
@@ -288,8 +397,6 @@ function App() {
     load();
   }, []);
 
-  const hasLocks = data?.releases?.some((release) => release.counts.total > release.counts.unlocked);
-
   return (
     <Stack space="space.200">
       <Stack space="space.050">
@@ -301,20 +408,17 @@ function App() {
 
       {!data && !error ? <Spinner label="Loading releases" /> : null}
 
-      {data && !hasLocks ? (
-        <SectionMessage title="See Specmoor in two minutes" appearance="discovery">
-          <Text>
-            Create a sample: a checkout spec page in Confluence and three work items in this project that depend on different sections of it. Two start right away, so their context is locked. Then change the spec (refund window 30 to 14 days) and watch the right items, and only those, turn amber.
-          </Text>
-        </SectionMessage>
-      ) : null}
+      <Tour tour={tour} busy={busy} evaluated={evaluated} onNotice={setNotice} onAct={(name) => act(name, DESCRIBE[name])} />
 
       <ButtonGroup>
-        <Button appearance={hasLocks ? 'default' : 'primary'} isDisabled={busy} onClick={() => act('createSample', (r) => `Created ${r.issues.join(', ')} and the page "${r.pageTitle}".`)}>
+        <Button isDisabled={busy} onClick={() => act('createSample', DESCRIBE.createSample)}>
           Create sample
         </Button>
-        <Button isDisabled={busy} onClick={() => act('simulateChange', (r) => r.message || `Spec edited: ${r.changes} pinned section(s) flagged.`)}>
+        <Button isDisabled={busy} onClick={() => act('simulateChange', DESCRIBE.simulateChange)}>
           Change the sample spec
+        </Button>
+        <Button isDisabled={busy} onClick={() => act('simulateCosmetic', DESCRIBE.simulateCosmetic)}>
+          Make a cosmetic edit
         </Button>
         <Button appearance="subtle" isDisabled={busy} onClick={() => act('getShipCheck', () => 'Refreshed.')}>
           Refresh
@@ -338,7 +442,7 @@ function App() {
         <Release key={release.id} release={release} />
       ))}
 
-      <Evaluation />
+      <Evaluation onRun={() => setEvaluated(true)} />
 
       <EnforceDone />
     </Stack>
