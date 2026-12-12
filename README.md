@@ -80,7 +80,7 @@ After changing scopes or modules, run `forge deploy` then `forge install --demo-
 
 ## Try it (testing steps for judges)
 
-About ten minutes. Install Specmoor on Jira and on Confluence from the installation link, then open any company-managed Jira project and select **Apps → Specmoor Ship check**. The **Tour** at the top of Ship check lists every feature in order, ticks each step off from the sample's own event log, and highlights the next one, so you can follow it instead of this list.
+About ten minutes. Install Specmoor on Jira and on Confluence from the installation link, then open any company-managed Jira project and select **Apps → Specmoor Ship check**. The **Tour** bar at the top of Ship check shows the next step with its button, ticks each step off from the sample's own event log, and expands to every step under **All steps**, so you can follow it instead of this list.
 
 1. **Create the sample.** Select **Create sample**. It makes a "Checkout spec" page in your first Confluence space and three work items: one built on the whole spec, one only on its *Refunds* section, one only on *Receipts*. The first two start at once, so their context is locked.
 2. **A coding agent reads the spec.** Open the *Refunds* item (the Tour links it). The **Specmoor** panel says **Done readiness: Blocked (no agent receipt)**. Under **Next step**, select **Ask the Steward to read it as the coding agent**: Rovo opens with the **Specmoor Steward**, which pulls the context pack as agent Rovo and records the sentence its work relies on. Select **Refresh**: Done readiness reads **Ready**, and **What the code relies on** lists that sentence.

@@ -13,9 +13,31 @@ import ForgeReconciler, {
   Stack,
   Text,
   User,
+  xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { cardStyle, ErrorBox, formatWhen, FreshnessLozenge, quietCardStyle, StewardButton, useRovo } from './shared.jsx';
+import { cardStyle, ErrorBox, formatWhen, FreshnessLozenge, StewardButton, useRovo } from './shared.jsx';
+
+// A compact "notch": one line with the current step, expanding to every step on request.
+const notchStyle = xcss({
+  paddingBlock: 'space.100',
+  paddingInline: 'space.200',
+  backgroundColor: 'color.background.discovery',
+  borderRadius: 'border.radius.300',
+});
+
+const notchStepStyle = xcss({
+  padding: 'space.100',
+  backgroundColor: 'elevation.surface',
+  borderRadius: 'border.radius.200',
+});
+
+const noticeStyle = xcss({
+  paddingBlock: 'space.075',
+  paddingInline: 'space.150',
+  backgroundColor: 'color.background.success',
+  borderRadius: 'border.radius.200',
+});
 
 function Release({ release }) {
   const { counts } = release;
@@ -265,6 +287,7 @@ function Evaluation({ onRun }) {
  */
 function Tour({ tour, busy, onAct, onNotice, evaluated }) {
   const rovoOn = useRovo();
+  const [open, setOpen] = useState(false);
   if (!tour) return null;
   const { state, focus } = tour;
   const item = focus ? (
@@ -293,55 +316,68 @@ function Tour({ tour, busy, onAct, onNotice, evaluated }) {
   const nextIndex = steps.indexOf(next);
   // An untracked step right before the next tracked one is part of "do this now".
   const doNow = nextIndex > 0 && steps[nextIndex - 1].done === null ? steps[nextIndex - 1] : null;
+  const current = doNow || next;
+  const doneCount = steps.filter((step) => step.done).length;
+  const mark = (step) => (step.done ? '✓' : step.done === null ? '•' : '○');
+  const affected =
+    state.specChanged && rovoOn && tour.pageId ? (
+      <StewardButton prompt={`Which work is built on Confluence page ${tour.pageId}, and which agent work is on an old version of it?`} onFallback={onNotice}>
+        Ask the Steward which work is affected
+      </StewardButton>
+    ) : null;
+  const actionFor = (step) =>
+    step && step.action ? (
+      <Button appearance="primary" isDisabled={busy} onClick={() => onAct(step.action.name)}>
+        {step.action.label}
+      </Button>
+    ) : null;
+
   return (
-    <Box xcss={cardStyle}>
-      <Stack space="space.150">
-        <Inline spread="space-between" alignBlock="center" shouldWrap>
-          <Stack space="space.050">
-            <Heading size="small">Tour: every feature in about ten minutes</Heading>
-            <Text size="small" color="color.text.subtle">
-              Ticks come from the sample&apos;s own event log. Follow them in order; the next step is highlighted. A • step has no tick: do it when you reach it.
+    <Box xcss={notchStyle}>
+      <Stack space="space.100">
+        <Inline spread="space-between" alignBlock="center" shouldWrap space="space.100">
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Lozenge appearance={current ? 'new' : 'success'}>{`Tour ${doneCount} of ${steps.length}`}</Lozenge>
+            {current ? (
+              <Text weight="bold">{`Next: ${steps.indexOf(current) + 1}. ${current.title}`}</Text>
+            ) : (
+              <Text weight="bold">Tour complete. Every feature has been shown.</Text>
+            )}
+            {current && current.link && focus ? item : null}
+          </Inline>
+          <ButtonGroup>
+            {actionFor(current)}
+            {current && current.key === 'explain' ? affected : null}
+            <Button appearance="subtle" onClick={() => setOpen(!open)}>
+              {open ? 'Hide steps' : 'All steps'}
+            </Button>
+          </ButtonGroup>
+        </Inline>
+        {current && !open ? <Text size="small">{current.text}</Text> : null}
+        {current && doNow && !open ? <Text size="small" color="color.text.subtle">{`Then: ${nextIndex + 1}. ${next.title}`}</Text> : null}
+        {open ? (
+          <Stack space="space.075">
+            {steps.map((step, index) => {
+              const isCurrent = step === doNow || step === next;
+              return (
+                <Box key={step.key} xcss={isCurrent ? notchStepStyle : undefined}>
+                  <Stack space="space.050">
+                    <Inline space="space.100" alignBlock="center" shouldWrap>
+                      <Text weight={isCurrent ? 'bold' : 'regular'} color={step.done ? 'color.text.subtle' : 'color.text'}>{`${mark(step)} ${index + 1}. ${step.title}`}</Text>
+                      {isCurrent && step.link && focus ? item : null}
+                    </Inline>
+                    {isCurrent ? <Text size="small">{step.text}</Text> : null}
+                    {isCurrent && step !== current ? <ButtonGroup>{actionFor(step)}</ButtonGroup> : null}
+                    {step.key === 'specChanged' && affected ? <ButtonGroup>{affected}</ButtonGroup> : null}
+                  </Stack>
+                </Box>
+              );
+            })}
+            <Text size="small" color="color.text.subtlest">
+              A {'•'} step has no tick: do it when you reach it. Ticks come from the sample&apos;s own event log. A real coding agent (Claude Code, Cursor) can do steps 2 and 6 over MCP with get-context-pack, get-context-delta and verify-lock, and the spec page byline in Confluence lists the work built on it.
             </Text>
           </Stack>
-          <Lozenge appearance={next ? 'inprogress' : 'success'}>{`${steps.filter((step) => step.done).length} of ${steps.length}`}</Lozenge>
-        </Inline>
-        {steps.map((step, index) => {
-          const body = (
-            <Stack space="space.050">
-              <Inline space="space.100" alignBlock="center" shouldWrap>
-                <Text weight="bold">{`${step.done ? '\u2713' : step.done === null ? '\u2022' : '\u25cb'} ${index + 1}. ${step.title}`}</Text>
-                {step.link && focus ? item : null}
-                {step === doNow ? <Lozenge appearance="new">Next</Lozenge> : null}
-                {step === next ? <Lozenge appearance="new">{doNow ? 'Then' : 'Next'}</Lozenge> : null}
-              </Inline>
-              {step.done ? null : <Text size="small">{step.text}</Text>}
-              {step === next && step.action ? (
-                <ButtonGroup>
-                  <Button appearance="primary" isDisabled={busy} onClick={() => onAct(step.action.name)}>
-                    {step.action.label}
-                  </Button>
-                </ButtonGroup>
-              ) : null}
-              {step.key === 'specChanged' && state.specChanged && rovoOn && tour.pageId ? (
-                <ButtonGroup>
-                  <StewardButton prompt={`Which work is built on Confluence page ${tour.pageId}, and which agent work is on an old version of it?`} onFallback={onNotice}>
-                    Ask the Steward which work is affected
-                  </StewardButton>
-                </ButtonGroup>
-              ) : null}
-            </Stack>
-          );
-          return step === next || step === doNow ? (
-            <Box key={step.key} xcss={quietCardStyle}>
-              {body}
-            </Box>
-          ) : (
-            <Box key={step.key}>{body}</Box>
-          );
-        })}
-        <Text size="small" color="color.text.subtlest">
-          Also: the spec page byline in Confluence lists the work built on it, and a real coding agent (Claude Code, Cursor) can do steps 2 and 6 over MCP with get-context-pack, get-context-delta and verify-lock.
-        </Text>
+        ) : null}
       </Stack>
     </Box>
   );
@@ -422,41 +458,48 @@ function App() {
 
   return (
     <Stack space="space.200">
-      <Stack space="space.050">
-        <Heading size="medium">Ship check</Heading>
-        <Text color="color.text.subtle">
-          Every release, and whether its work was built on context that is still current. Work turns amber when a spec section, parent or linked item it was built on changes, and red when that happened after it was done.
-        </Text>
-      </Stack>
-
-      {!data && !error ? <Spinner label="Loading releases" /> : null}
-
-      <Tour tour={tour} busy={busy} evaluated={evaluated} onNotice={setNotice} onAct={(name) => act(name, DESCRIBE[name])} />
-
-      <ButtonGroup>
-        <Button isDisabled={busy} onClick={() => act('createSample', DESCRIBE.createSample)}>
-          Create sample
-        </Button>
-        <Button isDisabled={busy} onClick={() => act('simulateChange', DESCRIBE.simulateChange)}>
-          Change the sample spec
-        </Button>
-        <Button isDisabled={busy} onClick={() => act('simulateCosmetic', DESCRIBE.simulateCosmetic)}>
-          Make a cosmetic edit
-        </Button>
+      <Inline spread="space-between" alignBlock="start" space="space.200">
+        <Stack space="space.050">
+          <Heading size="medium">Ship check</Heading>
+          <Text color="color.text.subtle">
+            Every release, and whether its work was built on context that is still current. Work turns amber when a spec section, parent or linked item it was built on changes, and red when that happened after it was done.
+          </Text>
+        </Stack>
         <Button appearance="subtle" isDisabled={busy} onClick={() => act('getShipCheck', () => 'Refreshed.')}>
           Refresh
         </Button>
-      </ButtonGroup>
+      </Inline>
 
-      {data?.emailAlerts ? (
-        <Inline space="space.100" alignBlock="center">
-          <Text>Email alerts</Text>
-          <Lozenge appearance={data.emailAlerts.state === 'on' ? 'success' : data.emailAlerts.state === 'off' ? 'default' : 'moved'}>{data.emailAlerts.label}</Lozenge>
-          <Text color="color.text.subtle">{data.emailAlerts.text}</Text>
+      <Tour tour={tour} busy={busy} evaluated={evaluated} onNotice={setNotice} onAct={(name) => act(name, DESCRIBE[name])} />
+
+      <Inline spread="space-between" alignBlock="center" shouldWrap space="space.100">
+        <Inline space="space.075" alignBlock="center" shouldWrap>
+          <Text size="small" color="color.text.subtle">Sample:</Text>
+          <Button spacing="compact" isDisabled={busy} onClick={() => act('createSample', DESCRIBE.createSample)}>
+            Create
+          </Button>
+          <Button spacing="compact" isDisabled={busy} onClick={() => act('simulateChange', DESCRIBE.simulateChange)}>
+            Change the spec
+          </Button>
+          <Button spacing="compact" isDisabled={busy} onClick={() => act('simulateCosmetic', DESCRIBE.simulateCosmetic)}>
+            Cosmetic edit
+          </Button>
         </Inline>
-      ) : null}
+        {data?.emailAlerts ? (
+          <Inline space="space.075" alignBlock="center">
+            <Text size="small" color="color.text.subtle">Email alerts</Text>
+            <Lozenge appearance={data.emailAlerts.state === 'on' ? 'success' : data.emailAlerts.state === 'off' ? 'default' : 'moved'}>{data.emailAlerts.label}</Lozenge>
+          </Inline>
+        ) : null}
+      </Inline>
+      {data?.emailAlerts && data.emailAlerts.state !== 'on' ? <Text size="small" color="color.text.subtle">{data.emailAlerts.text}</Text> : null}
 
-      {notice ? <Text color="color.text.success">{notice}</Text> : null}
+      {!data && !error ? <Spinner label="Loading releases" /> : null}
+      {notice ? (
+        <Box xcss={noticeStyle}>
+          <Text>{notice}</Text>
+        </Box>
+      ) : null}
       <ErrorBox error={error} />
 
       <BuiltOnOldSpec data={stale} />
