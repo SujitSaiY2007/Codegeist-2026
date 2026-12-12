@@ -49,13 +49,11 @@ async function pickSpace(spaceKey) {
     if (!space) throw new Error(`No Confluence space with key ${spaceKey} that you can see.`);
     return space;
   }
-  // Prefer a team (global) space; fresh sites may only have the user's personal space.
-  const global = await json(await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?type=global&status=current&limit=25`), 'Finding a Confluence space');
-  let space = (global?.results || [])[0];
-  if (!space) {
-    const any = await json(await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?status=current&limit=25`), 'Finding a Confluence space');
-    space = (any?.results || [])[0];
-  }
+  // Newer sites create team spaces with types such as "collaboration" or "knowledge_base", not
+  // only "global", so list every current space and prefer any non-personal one.
+  const data = await json(await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?status=current&limit=50`), 'Finding a Confluence space');
+  const spaces = data?.results || [];
+  const space = spaces.find((s) => s.type === 'global') || spaces.find((s) => s.type !== 'personal') || spaces[0];
   if (!space) throw new Error('No Confluence space found. In Confluence, select Spaces > Create space (any name), then select Create sample again.');
   return space;
 }
