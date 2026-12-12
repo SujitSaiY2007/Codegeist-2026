@@ -200,7 +200,7 @@ resolver.define('getTour', async (req) => {
   }
   const pinned = await repo.getIssuesPinningSource('page', sample.source_id);
   const keys = pinned.map((row) => row.issue_key);
-  const events = await repo.getEventsForIssues(keys, ['CONTEXT_PACK_ISSUED', 'DRIFT_DETECTED', 'DRIFT_RESOLVED', 'LOCK_VERIFIED', 'NO_AGENT_ATTESTED']);
+  const events = await repo.getEventsForIssues(keys, ['CONTEXT_PACK_ISSUED', 'DRIFT_DETECTED', 'DRIFT_RESOLVED', 'LOCK_VERIFIED', 'NO_AGENT_ATTESTED', 'CHANGE_EXPLAINED']);
   const state = tourState({ hasSample: true, events, lockStates: pinned.map((row) => row.state) });
   // The item built only on the Refunds section is the one the testing steps follow.
   const byFewest = [...pinned].sort((a, b) => Number(a.sections) - Number(b.sections));

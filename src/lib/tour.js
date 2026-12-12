@@ -27,6 +27,7 @@ export function tourState({ hasSample, events = [], lockStates = [] }) {
     sample: Boolean(hasSample),
     agentRead: of('CONTEXT_PACK_ISSUED').length > 0,
     specChanged: firstMaterial !== null,
+    explained: firstMaterial !== null && of('CHANGE_EXPLAINED').some((r) => r.at >= firstMaterial),
     caughtUp: firstMaterial !== null && of('LOCK_VERIFIED').some((r) => r.at > firstMaterial && r.data.verdict === 'current'),
     resolved: of('DRIFT_RESOLVED').some((r) => r.data.outcome && r.data.outcome !== 'reverted'),
     cosmetic: of('DRIFT_DETECTED').some((r) => r.data.severity && r.data.severity !== 'material'),
@@ -35,8 +36,18 @@ export function tourState({ hasSample, events = [], lockStates = [] }) {
   };
 }
 
+export const TOUR_ORDER = ['sample', 'agentRead', 'specChanged', 'explained', 'resolved', 'caughtUp', 'cosmetic', 'done'];
+
+/**
+ * True when a step can no longer be done in this run: the Steward can only
+ * explain a change while it is open, so once it is resolved the explain step
+ * is passed over (it stays unticked).
+ */
+export function passedOver(key, state) {
+  return key === 'explained' && Boolean(state.resolved);
+}
+
 /** The next step a judge should take, as the key of the first unfinished tracked step. */
 export function nextStep(state) {
-  const order = ['sample', 'agentRead', 'specChanged', 'resolved', 'caughtUp', 'cosmetic', 'done'];
-  return order.find((key) => !state[key]) || null;
+  return TOUR_ORDER.find((key) => !state[key] && !passedOver(key, state)) || null;
 }

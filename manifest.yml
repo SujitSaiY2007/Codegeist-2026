@@ -272,7 +272,7 @@ modules:
       name: Record assumptions
       function: assumptionsAction
       actionVerb: CREATE
-      description: Records the spec sentences your work relies on, copied exactly from get-context-pack, one per line. When the spec changes, Specmoor says which of them broke. Your latest list replaces the earlier one.
+      description: Records the spec sentences your work relies on, copied exactly from get-context-pack, one per line. When the spec changes, Specmoor says which of them broke. A new list replaces your earlier one for the sections it covers.
       inputs:
         issueKey:
           title: Work item key

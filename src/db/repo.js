@@ -431,9 +431,23 @@ export async function pinsPageTitled(issueKey, titlePrefix) {
 
 /* ----------------------------------------------------------- assumptions */
 
-/** Replaces one reader's assumptions for a work item: the latest list is the one that counts. */
+/**
+ * Replaces one reader's assumptions in the sections this list covers. An agent
+ * that re-reads only the changed section (after a delta) keeps what it relies
+ * on elsewhere.
+ */
 export async function replaceAssumptions(issueKey, readerName, rows) {
-  await query('DELETE FROM sm_assumption WHERE issue_key = ? AND reader_name = ?', issueKey, readerName);
+  const sections = [...new Map(rows.map((r) => [`${r.sourceType}:${r.sourceId}#${r.sectionKey}`, r])).values()];
+  for (const s of sections) {
+    await query(
+      'DELETE FROM sm_assumption WHERE issue_key = ? AND reader_name = ? AND source_type = ? AND source_id = ? AND section_key = ?',
+      issueKey,
+      readerName,
+      s.sourceType,
+      s.sourceId,
+      s.sectionKey,
+    );
+  }
   for (const row of rows) {
     await query(
       `INSERT INTO sm_assumption (issue_key, reader_name, source_type, source_id, section_key, section_title, quote, read_version, account_id, created_at)

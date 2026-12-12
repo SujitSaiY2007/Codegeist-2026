@@ -305,14 +305,16 @@ function Tour({ tour, busy, onAct, onNotice, evaluated }) {
     { key: 'sample', title: 'Create the sample', text: 'Create a checkout spec page in your first Confluence space and three work items in this project that depend on different sections of it. Two start right away, so their context is locked.', done: state.sample, action: { label: 'Create sample', name: 'createSample' } },
     { key: 'agentRead', title: 'A coding agent reads the spec', text: `Open the item, look at the Specmoor panel (Done readiness: Blocked, no agent receipt), then: ${agentHow} It also records the sentence the work relies on. Done readiness turns Ready.`, done: state.agentRead, link: true },
     { key: 'specChanged', title: 'The spec changes', text: 'Select Change the sample spec (refund window 30 to 14 days). Only the work built on Refunds turns amber, the agent’s receipt goes stale, What the code relies on shows the sentence that broke (30 to 14), Built on an old spec lists it, and Jira emails the assignee and watchers.', done: state.specChanged, action: { label: 'Change the sample spec', name: 'simulateChange' } },
-    { key: 'explain', title: 'Ask the Steward why it matters', text: 'In the panel, select Ask the Steward what changed: it names the section, both versions, the exact words, who built on the old version and what to redo. It can post that as a comment when you ask.', done: null, link: true },
+    { key: 'explained', title: 'Ask the Steward why it matters', text: 'In the panel, select Ask the Steward what changed: it names the section, both versions, the exact words, who built on the old version and what to redo. It can post that as a comment when you ask.', done: state.explained ?? null, link: true },
     { key: 'resolved', title: 'Resolve the change', text: 'Select Resolve, choose Code updated and add a note. The lock rebases, but Done stays blocked: the agent still has the old version.', done: state.resolved, link: true },
     { key: 'caughtUp', title: 'The agent catches up', text: 'Ask the Steward for the delta (only what changed, with a word diff), then to verify the lock. verify-lock says current and Done readiness reads Ready.', done: state.caughtUp, link: true },
     { key: 'cosmetic', title: 'The contrast: a cosmetic edit', text: 'Select Make a cosmetic edit (refund to Refund). It shows as cosmetic, Done readiness does not move, and no email goes out.', done: state.cosmetic, action: { label: 'Make a cosmetic edit', name: 'simulateCosmetic' } },
     { key: 'done', title: 'Move it to Done', text: 'Move the item to Done. Without the optional validator (steps at the bottom), a move past a Blocked gate is still recorded and flagged red here and in the sidebar.', done: state.done, link: true },
     { key: 'proof', title: 'Check the proof', text: 'In the panel, open Event log (the hash chain is verified) and specmoor.lock.json. Below, select Run evaluation: 12 of 12 edits, 14 of 14 scenarios, 12 of 12 reverse lookups, 8 of 8 assumption checks.', done: evaluated || null },
   ];
-  const next = steps.find((step) => step.done === false);
+  // The Steward can only explain a change while it is open, so once it is
+  // resolved that step is passed over instead of holding the tour back.
+  const next = steps.find((step) => step.done === false && !(step.key === 'explained' && state.resolved));
   const nextIndex = steps.indexOf(next);
   // An untracked step right before the next tracked one is part of "do this now".
   const doNow = nextIndex > 0 && steps[nextIndex - 1].done === null ? steps[nextIndex - 1] : null;
@@ -341,13 +343,13 @@ function Tour({ tour, busy, onAct, onNotice, evaluated }) {
             {current ? (
               <Text weight="bold">{`Next: ${steps.indexOf(current) + 1}. ${current.title}`}</Text>
             ) : (
-              <Text weight="bold">Tour complete. Every feature has been shown.</Text>
+              <Text weight="bold">{doneCount === steps.length ? 'Tour complete. Every feature has been shown.' : 'Tour finished. Open All steps to see any step you skipped.'}</Text>
             )}
             {current && current.link && focus ? item : null}
           </Inline>
           <ButtonGroup>
             {actionFor(current)}
-            {current && current.key === 'explain' ? affected : null}
+            {current && current.key === 'explained' ? affected : null}
             <Button appearance="subtle" onClick={() => setOpen(!open)}>
               {open ? 'Hide steps' : 'All steps'}
             </Button>

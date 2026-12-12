@@ -35,7 +35,7 @@ async function currentSections(issueKey) {
 /**
  * An agent records the sentences its work relies on. Each must be copied
  * from the context it was given; anything else is returned as not found.
- * The latest list from an agent replaces its earlier one.
+ * The latest list from an agent replaces its earlier one for the sections it covers.
  */
 export async function recordAssumptions({ issueKey, readerName, text, accountId = null }) {
   const reader = String(readerName || '').trim().slice(0, 100) || 'Rovo agent';
