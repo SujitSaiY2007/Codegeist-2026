@@ -15,6 +15,7 @@ import { nextStep, tourState } from '../lib/tour.js';
 import { SAMPLE_AGENT } from '../lib/nextstep.js';
 import { checkAssumptions, firstSentences, recordAssumptions, visibleTo } from '../services/assumptions.js';
 import { runAssumptionEvaluation } from '../lib/assumptions.js';
+import { runDemoStep } from '../services/demo.js';
 
 /**
  * Resolvers for the UI Kit surfaces. The work item, project and page always
@@ -214,6 +215,9 @@ resolver.define('getTour', async (req) => {
     items: pinned.map((row) => ({ key: row.issue_key, summary: row.summary, state: row.state, openChanges: Number(row.open_drift || 0) })),
   };
 });
+
+/** One step of the one-click demo; the steps run in order from Ship check. */
+resolver.define('demoStep', async (req) => runDemoStep({ projectKey: projectKeyOf(req), step: String(req.payload?.step || ''), accountId: req.context.accountId }));
 
 resolver.define('simulateCosmetic', async (req) => {
   const projectKey = projectKeyOf(req);

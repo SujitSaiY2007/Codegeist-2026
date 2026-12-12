@@ -4,8 +4,7 @@ import { verifyLog } from '../services/ledger.js';
 import { verifyLock } from '../services/gate.js';
 import { checkAssumptions, recordAssumptions, visibleTo } from '../services/assumptions.js';
 import { addComment, getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
-import { recordEvents } from '../services/ledger.js';
-import * as repo from '../db/repo.js';
+import { noteExplained } from '../services/explained.js';
 
 /**
  * Rovo actions. The same actions are the tools of the Specmoor MCP server,
@@ -62,33 +61,10 @@ export async function recordAssumptionsAction(payload, context) {
   'record-assumptions');
 }
 
-/**
- * Logs that someone asked the Steward (or an MCP client) to explain the open
- * changes: one CHANGE_EXPLAINED event per distinct set of open changes, so
- * repeated questions do not flood the log.
- */
-async function noteExplained(issueKey, openChanges, accountId) {
-  const ids = openChanges.map((c) => String(c.id)).sort();
-  if (!ids.length) return;
-  const earlier = await repo.getEventsForIssues([issueKey], ['CHANGE_EXPLAINED']);
-  const key = ids.join(',');
-  const seen = earlier.some((row) => {
-    try {
-      return (JSON.parse(row.data || '{}').changes || []).join(',') === key;
-    } catch {
-      return false;
-    }
-  });
-  if (seen) return;
-  await recordEvents(issueKey, [
-    { type: 'CHANGE_EXPLAINED', actorKind: 'human', actorName: 'Asked through get-context-status', accountId, at: Date.now(), data: { changes: ids } },
-  ]);
-}
-
 export async function getContextStatusAction(payload, context) {
   return withIssue(payload, async (issueKey) => {
     const status = await getContextStatus(issueKey, { checkAccess: true, withText: true });
-    if (status.locked) await noteExplained(issueKey, status.openChanges || [], accountIdOf(context)).catch(() => null);
+    if (status.locked) await noteExplained(issueKey, status.openChanges, { accountId: accountIdOf(context) }).catch(() => null);
     const assumptions = status.locked ? visibleTo(await checkAssumptions(issueKey).catch(() => ({ items: [] })), status.sources) : { items: [] };
     if (!status.locked) return { issueKey, locked: false, guidance: 'This work item has no context lock yet. It is created when the item moves to In Progress, or from the Specmoor panel.' };
     return {

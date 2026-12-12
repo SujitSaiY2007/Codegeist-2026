@@ -16,7 +16,8 @@ import ForgeReconciler, {
   xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { cardStyle, ErrorBox, formatWhen, FreshnessLozenge, StewardButton, useRovo } from './shared.jsx';
+import { cardStyle, Diff, ErrorBox, formatWhen, FreshnessLozenge, StewardButton, useRovo } from './shared.jsx';
+import { DEMO_STEPS } from '../lib/demo.js';
 
 // A compact "notch": one line with the current step, expanding to every step on request.
 const notchStyle = xcss({
@@ -280,6 +281,144 @@ function Evaluation({ onRun }) {
   );
 }
 
+
+const TONE = { good: 'success', bad: 'removed', warn: 'moved', info: 'new' };
+
+const demoStyle = xcss({
+  padding: 'space.200',
+  borderColor: 'color.border.discovery',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'border.radius.300',
+});
+
+/**
+ * One click plays the whole story on a fresh sample, one server step at a
+ * time, and shows what each step really returned as it happens.
+ */
+function Demo({ onFinished, onNotice }) {
+  const rovoOn = useRovo();
+  const [results, setResults] = useState({});
+  const [running, setRunning] = useState(null);
+  const [failed, setFailed] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const started = Object.keys(results).length > 0 || running || failed;
+  const finished = DEMO_STEPS.every((step) => results[step.id]);
+
+  const play = async (fromIndex = 0) => {
+    setFailed(null);
+    if (fromIndex === 0) setResults({});
+    for (const step of DEMO_STEPS.slice(fromIndex)) {
+      setRunning(step.id);
+      try {
+        const result = await invoke('demoStep', { step: step.id });
+        if (result.focus) setFocus(result.focus);
+        setResults((prev) => ({ ...prev, [step.id]: result }));
+      } catch (e) {
+        setFailed({ id: step.id, message: e.message || String(e) });
+        setRunning(null);
+        return;
+      }
+    }
+    setRunning(null);
+    onFinished();
+  };
+
+  if (!started) {
+    return (
+      <Box xcss={demoStyle}>
+        <Inline spread="space-between" alignBlock="center" shouldWrap space="space.200">
+          <Stack space="space.050">
+            <Heading size="small">See Specmoor work in about a minute</Heading>
+            <Text>
+              One click plays the whole story on a fresh sample: a coding agent reads the spec, the spec changes, Specmoor flags exactly the work built on it, the agent catches up, and Done opens again. Every line comes from the real result.
+            </Text>
+            <Text size="small" color="color.text.subtlest">Creates a new sample page in Confluence and three work items in this project.</Text>
+          </Stack>
+          <Button appearance="primary" onClick={() => play(0)}>
+            Play the demo
+          </Button>
+        </Inline>
+      </Box>
+    );
+  }
+
+  const doneCount = DEMO_STEPS.filter((step) => results[step.id]).length;
+  return (
+    <Box xcss={demoStyle}>
+      <Stack space="space.150">
+        <Inline spread="space-between" alignBlock="center" shouldWrap>
+          <Inline space="space.100" alignBlock="center">
+            <Heading size="small">{finished ? 'The whole story, from real results' : 'Playing the demo'}</Heading>
+            <Lozenge appearance={finished ? 'success' : 'inprogress'}>{`${doneCount} of ${DEMO_STEPS.length}`}</Lozenge>
+          </Inline>
+          <Inline space="space.150" alignBlock="center">
+            {focus ? (
+              <Link href={`/browse/${focus}`} openNewTab>
+                {`Open ${focus}`}
+              </Link>
+            ) : null}
+            {finished || failed ? (
+              <Button appearance="subtle" onClick={() => play(0)}>
+                Play again
+              </Button>
+            ) : null}
+          </Inline>
+        </Inline>
+        {DEMO_STEPS.map((step, index) => {
+          const result = results[step.id];
+          const isRunning = running === step.id;
+          const isFailed = failed?.id === step.id;
+          if (!result && !isRunning && !isFailed) {
+            return (
+              <Text key={step.id} color="color.text.subtlest">{`○ ${index + 1}. ${step.who}: ${step.title}`}</Text>
+            );
+          }
+          return (
+            <Box key={step.id} xcss={result ? undefined : notchStepStyle}>
+              <Stack space="space.075">
+                <Inline space="space.100" alignBlock="center" shouldWrap>
+                  {isRunning ? <Spinner size="small" label={`Running ${step.title}`} /> : null}
+                  <Text weight="bold">{`${result ? '✓ ' : ''}${index + 1}. ${step.title}`}</Text>
+                  <Lozenge>{step.who}</Lozenge>
+                </Inline>
+                {result
+                  ? result.lines.map((line, i) => (
+                      <Inline key={`${step.id}-${i}`} space="space.100" alignBlock="start">
+                        {line.badge ? <Lozenge appearance={TONE[line.tone] || 'default'}>{line.badge}</Lozenge> : null}
+                        <Text size="small">{line.text}</Text>
+                      </Inline>
+                    ))
+                  : null}
+                {result?.diff ? <Diff ops={result.diff} /> : null}
+                {result?.note ? <Text size="small" color="color.text.subtlest">{result.note}</Text> : null}
+                {isFailed ? (
+                  <Stack space="space.050">
+                    <Text color="color.text.danger">{failed.message}</Text>
+                    <ButtonGroup>
+                      <Button onClick={() => play(index)}>Try this step again</Button>
+                    </ButtonGroup>
+                  </Stack>
+                ) : null}
+              </Stack>
+            </Box>
+          );
+        })}
+        {finished && focus ? (
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Text size="small">{`Next: open ${focus} to see the Specmoor panel, sidebar lozenge, event log and lockfile, or ask the Steward to explain it.`}</Text>
+            {rovoOn ? (
+              <StewardButton prompt={`What changed in the context of ${focus}, who built on the old version, and what should we redo?`} onFallback={onNotice}>
+                Ask the Steward about it
+              </StewardButton>
+            ) : null}
+          </Inline>
+        ) : null}
+      </Stack>
+    </Box>
+  );
+}
+
 /**
  * The judge tour: every Specmoor feature in order, ticked off from what the
  * sample's event log already records, so the next thing to try is always
@@ -339,7 +478,7 @@ function Tour({ tour, busy, onAct, onNotice, evaluated }) {
       <Stack space="space.100">
         <Inline spread="space-between" alignBlock="center" shouldWrap space="space.100">
           <Inline space="space.100" alignBlock="center" shouldWrap>
-            <Lozenge appearance={current ? 'new' : 'success'}>{`Tour ${doneCount} of ${steps.length}`}</Lozenge>
+            <Lozenge appearance={current ? 'new' : 'success'}>{`Step by step ${doneCount} of ${steps.length}`}</Lozenge>
             {current ? (
               <Text weight="bold">{`Next: ${steps.indexOf(current) + 1}. ${current.title}`}</Text>
             ) : (
@@ -471,6 +610,8 @@ function App() {
           Refresh
         </Button>
       </Inline>
+
+      <Demo onNotice={setNotice} onFinished={load} />
 
       <Tour tour={tour} busy={busy} evaluated={evaluated} onNotice={setNotice} onAct={(name) => act(name, DESCRIBE[name])} />
 

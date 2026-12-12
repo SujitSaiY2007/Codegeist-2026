@@ -80,7 +80,11 @@ After changing scopes or modules, run `forge deploy` then `forge install --demo-
 
 ## Try it (testing steps for judges)
 
-About ten minutes. Install Specmoor on Jira and on Confluence from the installation link, then open any company-managed Jira project and select **Apps → Specmoor Ship check**. The **Tour** bar at the top of Ship check shows the next step with its button, ticks each step off from the sample's own event log, and expands to every step under **All steps**, so you can follow it instead of this list.
+Install Specmoor on Jira and on Confluence from the installation link, then open any company-managed Jira project and select **Apps → Specmoor Ship check**.
+
+**Fastest: one click, about a minute.** Select **Play the demo**. On a fresh sample it plays the whole story and shows what each step really returned: a coding agent reads the spec and records what its code relies on, the product manager changes the refund window from 30 to 14 days, Specmoor flags exactly the work built on it (with the word diff, the broken sentence, Done readiness and the email result), explains what to redo, a developer resolves it, the agent catches up and `verify-lock` says current, a cosmetic edit changes nothing, the blocked item is refused or flagged at Done while the ready one moves, and the event log and evaluation numbers close it. Then select **Open** to see the result on the work item itself, or **Ask the Steward about it** where Rovo is on.
+
+**Step by step, about ten minutes.** The **Step by step** bar below the demo shows the next step with its button, ticks each step off from the sample's own event log, and expands under **All steps**. The list below is the same path.
 
 1. **Create the sample.** Select **Create sample**. It makes a "Checkout spec" page in your first Confluence space and three work items: one built on the whole spec, one only on its *Refunds* section, one only on *Receipts*. The first two start at once, so their context is locked.
 2. **A coding agent reads the spec.** Open the *Refunds* item (the Tour links it). The **Specmoor** panel says **Done readiness: Blocked (no agent receipt)**. Under **Next step**, select **Ask the Steward to read it as the coding agent**: Rovo opens with the **Specmoor Steward**, which pulls the context pack as agent Rovo and records the sentence its work relies on. Select **Refresh**: Done readiness reads **Ready**, and **What the code relies on** lists that sentence.
