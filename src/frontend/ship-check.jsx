@@ -290,6 +290,9 @@ function Tour({ tour, busy, onAct, onNotice, evaluated }) {
     { key: 'proof', title: 'Check the proof', text: 'In the panel, open Event log (the hash chain is verified) and specmoor.lock.json. Below, select Run evaluation: 12 of 12 edits, 14 of 14 scenarios, 12 of 12 reverse lookups, 8 of 8 assumption checks.', done: evaluated || null },
   ];
   const next = steps.find((step) => step.done === false);
+  const nextIndex = steps.indexOf(next);
+  // An untracked step right before the next tracked one is part of "do this now".
+  const doNow = nextIndex > 0 && steps[nextIndex - 1].done === null ? steps[nextIndex - 1] : null;
   return (
     <Box xcss={cardStyle}>
       <Stack space="space.150">
@@ -297,7 +300,7 @@ function Tour({ tour, busy, onAct, onNotice, evaluated }) {
           <Stack space="space.050">
             <Heading size="small">Tour: every feature in about ten minutes</Heading>
             <Text size="small" color="color.text.subtle">
-              Ticks come from the sample&apos;s own event log. Follow them in order; the next step is highlighted.
+              Ticks come from the sample&apos;s own event log. Follow them in order; the next step is highlighted. A • step has no tick: do it when you reach it.
             </Text>
           </Stack>
           <Lozenge appearance={next ? 'inprogress' : 'success'}>{`${steps.filter((step) => step.done).length} of ${steps.length}`}</Lozenge>
@@ -308,7 +311,8 @@ function Tour({ tour, busy, onAct, onNotice, evaluated }) {
               <Inline space="space.100" alignBlock="center" shouldWrap>
                 <Text weight="bold">{`${step.done ? '\u2713' : step.done === null ? '\u2022' : '\u25cb'} ${index + 1}. ${step.title}`}</Text>
                 {step.link && focus ? item : null}
-                {step === next ? <Lozenge appearance="new">Next</Lozenge> : null}
+                {step === doNow ? <Lozenge appearance="new">Next</Lozenge> : null}
+                {step === next ? <Lozenge appearance="new">{doNow ? 'Then' : 'Next'}</Lozenge> : null}
               </Inline>
               {step.done ? null : <Text size="small">{step.text}</Text>}
               {step === next && step.action ? (
@@ -327,7 +331,7 @@ function Tour({ tour, busy, onAct, onNotice, evaluated }) {
               ) : null}
             </Stack>
           );
-          return step === next ? (
+          return step === next || step === doNow ? (
             <Box key={step.key} xcss={quietCardStyle}>
               {body}
             </Box>
