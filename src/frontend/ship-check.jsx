@@ -182,7 +182,7 @@ function Evaluation({ onRun }) {
           <Stack space="space.050">
             <Heading size="small">Evaluation set</Heading>
             <Text size="small" color="color.text.subtle">
-              Ten work items pinned to different sections of the sample spec, and twelve scripted edits: numbers, negations, may to must, a table row, a deletion, a rename, three cosmetic edits and an unpinned one. Each must flag exactly the right work with the right severity. Then fourteen receipt-matches-lock stories must reach the right Done verdict, and every edit must list exactly the agent work it made stale.
+              Ten work items pinned to different sections of the sample spec, and twelve scripted edits: numbers, negations, may to must, a table row, a deletion, a rename, three cosmetic edits and an unpinned one. Each must flag exactly the right work with the right severity. Then fourteen receipt-matches-lock stories must reach the right Done verdict, every edit must list exactly the agent work it made stale, and eight assumption checks must say whether the sentence the code relied on still holds.
             </Text>
           </Stack>
           <Button isDisabled={busy} onClick={run}>
@@ -202,6 +202,11 @@ function Evaluation({ onRun }) {
               {result.receipts ? (
                 <Lozenge appearance={result.receipts.reversePassed === result.receipts.reverseEdits ? 'success' : 'removed'}>
                   {`${result.receipts.reversePassed} of ${result.receipts.reverseEdits} reverse lookups exact`}
+                </Lozenge>
+              ) : null}
+              {result.assumptions ? (
+                <Lozenge appearance={result.assumptions.passed === result.assumptions.cases ? 'success' : 'removed'}>
+                  {`${result.assumptions.passed} of ${result.assumptions.cases} assumption checks`}
                 </Lozenge>
               ) : null}
             </Inline>
@@ -228,6 +233,20 @@ function Evaluation({ onRun }) {
                     { key: 'what', content: <Text size="small">{r.description}</Text> },
                     { key: 'verdict', content: <Text size="small">{`${r.actual.done ? 'allowed' : 'blocked'} (${r.actual.gate})`}</Text> },
                     { key: 'pass', content: r.pass ? <Lozenge appearance="success">Pass</Lozenge> : <Lozenge appearance="removed">{`Fail: ${r.mismatches.join(', ')}`}</Lozenge> },
+                  ],
+                }))}
+              />
+            ) : null}
+            {result.assumptions ? (
+              <DynamicTable
+                head={{ cells: [{ key: 'id', content: 'Check' }, { key: 'what', content: 'Story' }, { key: 'got', content: 'Assumption' }, { key: 'pass', content: 'Result' }] }}
+                rows={result.assumptions.results.map((r) => ({
+                  key: r.id,
+                  cells: [
+                    { key: 'id', content: <Text size="small">{`${r.id} (${r.edit})`}</Text> },
+                    { key: 'what', content: <Text size="small">{r.description}</Text> },
+                    { key: 'got', content: <Text size="small">{r.actual}</Text> },
+                    { key: 'pass', content: r.pass ? <Lozenge appearance="success">Pass</Lozenge> : <Lozenge appearance="removed">{`Fail: expected ${r.expected}`}</Lozenge> },
                   ],
                 }))}
               />
@@ -261,14 +280,14 @@ function Tour({ tour, busy, onAct, onNotice, evaluated }) {
       : 'Select Ask the Steward to read it as the coding agent: Rovo opens with the Specmoor Steward, which pulls the context pack as agent Rovo.';
   const steps = [
     { key: 'sample', title: 'Create the sample', text: 'Create a checkout spec page in your first Confluence space and three work items in this project that depend on different sections of it. Two start right away, so their context is locked.', done: state.sample, action: { label: 'Create sample', name: 'createSample' } },
-    { key: 'agentRead', title: 'A coding agent reads the spec', text: `Open the item, look at the Specmoor panel (Done readiness: Blocked, no agent receipt), then: ${agentHow} Done readiness turns Ready.`, done: state.agentRead, link: true },
-    { key: 'specChanged', title: 'The spec changes', text: 'Select Change the sample spec (refund window 30 to 14 days). Only the work built on Refunds turns amber, the agent’s receipt goes stale, Built on an old spec lists it, and Jira emails the assignee and watchers.', done: state.specChanged, action: { label: 'Change the sample spec', name: 'simulateChange' } },
+    { key: 'agentRead', title: 'A coding agent reads the spec', text: `Open the item, look at the Specmoor panel (Done readiness: Blocked, no agent receipt), then: ${agentHow} It also records the sentence the work relies on. Done readiness turns Ready.`, done: state.agentRead, link: true },
+    { key: 'specChanged', title: 'The spec changes', text: 'Select Change the sample spec (refund window 30 to 14 days). Only the work built on Refunds turns amber, the agent’s receipt goes stale, What the code relies on shows the sentence that broke (30 to 14), Built on an old spec lists it, and Jira emails the assignee and watchers.', done: state.specChanged, action: { label: 'Change the sample spec', name: 'simulateChange' } },
     { key: 'explain', title: 'Ask the Steward why it matters', text: 'In the panel, select Ask the Steward what changed: it names the section, both versions, the exact words, who built on the old version and what to redo. It can post that as a comment when you ask.', done: null, link: true },
     { key: 'resolved', title: 'Resolve the change', text: 'Select Resolve, choose Code updated and add a note. The lock rebases, but Done stays blocked: the agent still has the old version.', done: state.resolved, link: true },
     { key: 'caughtUp', title: 'The agent catches up', text: 'Ask the Steward for the delta (only what changed, with a word diff), then to verify the lock. verify-lock says current and Done readiness reads Ready.', done: state.caughtUp, link: true },
     { key: 'cosmetic', title: 'The contrast: a cosmetic edit', text: 'Select Make a cosmetic edit (refund to Refund). It shows as cosmetic, Done readiness does not move, and no email goes out.', done: state.cosmetic, action: { label: 'Make a cosmetic edit', name: 'simulateCosmetic' } },
     { key: 'done', title: 'Move it to Done', text: 'Move the item to Done. Without the optional validator (steps at the bottom), a move past a Blocked gate is still recorded and flagged red here and in the sidebar.', done: state.done, link: true },
-    { key: 'proof', title: 'Check the proof', text: 'In the panel, open Event log (the hash chain is verified) and specmoor.lock.json. Below, select Run evaluation: 12 of 12 edits, 14 of 14 scenarios, 12 of 12 reverse lookups.', done: evaluated || null },
+    { key: 'proof', title: 'Check the proof', text: 'In the panel, open Event log (the hash chain is verified) and specmoor.lock.json. Below, select Run evaluation: 12 of 12 edits, 14 of 14 scenarios, 12 of 12 reverse lookups, 8 of 8 assumption checks.', done: evaluated || null },
   ];
   const next = steps.find((step) => step.done === false);
   return (

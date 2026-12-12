@@ -2,6 +2,7 @@ import * as repo from '../db/repo.js';
 import { buildLockfile } from '../lib/lockfile.js';
 import { evaluateReceiptGate, findStaleAgentWork } from '../lib/receiptgate.js';
 import { recordEvents } from './ledger.js';
+import { checkAssumptions } from './assumptions.js';
 
 /**
  * Receipt matches lock: the Done gate, the verify-lock MCP tool, the
@@ -60,6 +61,10 @@ export async function verifyLock({ issueKey, agentName, lockHash: claimed = null
   else if (material) guidance = `Your receipts match, but ${material} material change(s) still need a person to resolve them in the Specmoor panel before Done. Tell the user.`;
   else guidance = 'Your receipts match the lock. You can say the work is done.';
   if (claimedMatches === false) guidance += ' The lock hash you hold is not the current one, so the lock moved since you read it.';
+  const assumptions = await checkAssumptions(issueKey).catch(() => ({ items: [] }));
+  const mine = assumptions.items.filter((a) => a.agent === reader);
+  const broke = mine.filter((a) => a.state === 'broke');
+  if (broke.length) guidance += ` ${broke.length} of the ${mine.length} sentence(s) you said your work relies on no longer hold: change the code that depends on them, then call record-assumptions again with what it relies on now.`;
 
   await recordEvents(issueKey, [
     {
@@ -86,6 +91,7 @@ export async function verifyLock({ issueKey, agentName, lockHash: claimed = null
       yourVersion: s.readVersion || 'never read',
       currentVersion: s.currentVersion,
     })),
+    assumptions: mine.map((a) => ({ section: a.section, reliedOn: a.quote, state: a.state, specNowSays: a.now || undefined, why: a.why })),
   };
 }
 

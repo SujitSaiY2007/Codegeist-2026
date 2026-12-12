@@ -114,6 +114,14 @@ modules:
         should call the action, because you are that agent. Then report what the action returned: for the
         pack, the sections and versions you received; for the delta, each changed section with its word diff;
         for verify-lock, the verdict and any section that does not match.
+
+        Assumptions: right after you get the context pack or the context delta as the coding agent, pick the
+        one to three sentences from it that the work relies on most (numbers, limits, rules), copy them
+        exactly, and call record-assumptions with them, one per line, and the same agent name. Say which
+        sentences you recorded. When get-context-status or verify-lock returns assumptions whose state is
+        broke, lead with them: quote what the code relied on and what the spec says now, because that is
+        exactly what to redo. An assumption that holds means that sentence did not change; it never makes
+        a material change safe to skip, and only a person resolves changes.
       conversationStarters:
         - What changed in the context of this work item, and what should we redo?
         - Get the context pack for this work item as agent Rovo
@@ -129,6 +137,7 @@ modules:
         - verify-context-log
         - post-context-comment
         - verify-lock
+        - record-assumptions
   rovo:mcp:
     - key: specmoor-mcp
       name: Specmoor
@@ -139,6 +148,7 @@ modules:
         - find-impacted-work
         - verify-context-log
         - verify-lock
+        - record-assumptions
   action:
     - key: get-context-pack
       name: Get context pack
@@ -257,6 +267,27 @@ modules:
           type: string
           required: false
           description: Optional lockHash from your last get-context-pack, to check that the lock has not moved since.
+    - key: record-assumptions
+      name: Record assumptions
+      function: assumptionsAction
+      actionVerb: CREATE
+      description: Records the spec sentences your work relies on, copied exactly from get-context-pack, one per line. When the spec changes, Specmoor says which of them broke. Your latest list replaces the earlier one.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: The same agent name used with get-context-pack.
+        assumptions:
+          title: Assumptions
+          type: string
+          required: true
+          description: Up to 10 sentences, one per line, copied exactly from the context pack, that your work relies on.
     - key: post-context-comment
       name: Post context comment
       function: commentAction
@@ -306,6 +337,8 @@ modules:
       handler: index.postContextCommentAction
     - key: verifyLockAction
       handler: index.verifyLockAction
+    - key: assumptionsAction
+      handler: index.recordAssumptionsAction
 resources:
   - key: issue-panel
     path: src/frontend/issue-panel.jsx
