@@ -2,6 +2,7 @@ import { getContextDelta, getContextPack, getContextStatus, findImpactedWork } f
 import { resolveDrift } from '../services/detect.js';
 import { verifyLog } from '../services/ledger.js';
 import { verifyLock } from '../services/gate.js';
+import { checkAssumptions, recordAssumptions, visibleTo } from '../services/assumptions.js';
 import { addComment, getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
 
 /**
@@ -53,9 +54,16 @@ export async function verifyLockAction(payload, context) {
   'verify-lock');
 }
 
+export async function recordAssumptionsAction(payload, context) {
+  return withIssue(payload, (issueKey) =>
+    recordAssumptions({ issueKey, readerName: payload?.agentName, text: payload?.assumptions, accountId: accountIdOf(context) }),
+  'record-assumptions');
+}
+
 export async function getContextStatusAction(payload) {
   return withIssue(payload, async (issueKey) => {
     const status = await getContextStatus(issueKey, { checkAccess: true, withText: true });
+    const assumptions = status.locked ? visibleTo(await checkAssumptions(issueKey).catch(() => ({ items: [] })), status.sources) : { items: [] };
     if (!status.locked) return { issueKey, locked: false, guidance: 'This work item has no context lock yet. It is created when the item moves to In Progress, or from the Specmoor panel.' };
     return {
       issueKey,
@@ -72,6 +80,7 @@ export async function getContextStatusAction(payload) {
           .filter((s) => s.state === 'stale' || s.state === 'missing')
           .map((s) => ({ section: s.label, state: s.state, agentRead: s.readVersion || 'never read', current: s.currentVersion })),
       },
+      assumptions: assumptions.items.map((a) => ({ agent: a.agent, section: a.section, reliedOn: a.quote, state: a.state, specNowSays: a.now || undefined })),
       sources: status.sources.map((s) => ({ title: s.title, relation: s.relation, pinnedVersion: s.pinnedVersion, sections: s.sections.length })),
       openChanges: status.openChanges.map((c) => ({
         id: c.id,

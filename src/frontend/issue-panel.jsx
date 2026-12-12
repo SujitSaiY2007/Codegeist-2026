@@ -321,6 +321,37 @@ function ReceiptCheck({ gate, busy, onAttest }) {
 }
 
 /**
+ * Assumption check: the spec sentences the agent said its work relies on,
+ * and whether each still holds. Explains a change; never passes one.
+ */
+function ReliesOn({ assumptions }) {
+  if (!assumptions || !assumptions.total) return null;
+  return (
+    <Box xcss={quietCardStyle}>
+      <Stack space="space.100">
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Heading size="xsmall">What the code relies on</Heading>
+          <Lozenge appearance={assumptions.broke ? 'removed' : 'success'}>
+            {assumptions.broke ? `${assumptions.broke} of ${assumptions.total} broke` : `all ${assumptions.total} hold`}
+          </Lozenge>
+        </Inline>
+        {assumptions.items.map((a) => (
+          <Stack key={a.id} space="space.050">
+            <Inline space="space.075" alignBlock="center" shouldWrap>
+              <Tag text={a.state === 'broke' ? 'broke' : 'holds'} color={a.state === 'broke' ? 'redLight' : 'greenLight'} />
+              <Text size="small">{`\u201c${a.quote}\u201d`}</Text>
+            </Inline>
+            <Text size="small" color="color.text.subtlest">{`${a.agent} · ${a.section || ''} · recorded at ${a.readVersion || '?'}${a.state === 'broke' ? ` · ${a.why}` : ''}`}</Text>
+            {a.state === 'broke' && a.diff ? <Diff ops={a.diff} /> : null}
+          </Stack>
+        ))}
+        <Text size="small" color="color.text.subtlest">The agent records these with record-assumptions. They say what to redo; only a person resolves a change.</Text>
+      </Stack>
+    </Box>
+  );
+}
+
+/**
  * The next thing to do on this work item, with one click to the Specmoor
  * Steward in Rovo. Sites without Rovo (free sites) get the built-in sample
  * agent on the sample work items, or the MCP route for a real coding agent.
@@ -449,6 +480,8 @@ function App() {
       />
 
       <ReceiptCheck gate={data.receiptGate} busy={busy} onAttest={() => run('attestNoAgent', {}, () => 'Recorded: no coding agent worked on this, for the current lock.')} />
+
+      <ReliesOn assumptions={data.assumptions} />
 
       <Inline spread="space-between" alignBlock="center">
         <Text size="small" color="color.text.subtlest">

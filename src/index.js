@@ -11,4 +11,5 @@ export {
   verifyLogAction,
   postContextCommentAction,
   verifyLockAction,
+  recordAssumptionsAction,
 } from './handlers/actions.js';

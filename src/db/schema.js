@@ -115,6 +115,26 @@ CREATE TABLE IF NOT EXISTS cl_event (
   UNIQUE KEY uq_event_seq (issue_key, seq)
 )`;
 
+/**
+ * Assumptions: the spec sentences an agent says its work relies on, each
+ * tied to the section (and the version of it) it was copied from.
+ */
+export const CREATE_ASSUMPTION = `
+CREATE TABLE IF NOT EXISTS sm_assumption (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  issue_key VARCHAR(64) NOT NULL,
+  reader_name VARCHAR(128) NOT NULL,
+  source_type VARCHAR(16) NOT NULL,
+  source_id VARCHAR(64) NOT NULL,
+  section_key VARCHAR(255) NOT NULL,
+  section_title VARCHAR(512),
+  quote VARCHAR(1024) NOT NULL,
+  read_version VARCHAR(64),
+  account_id VARCHAR(128),
+  created_at BIGINT NOT NULL,
+  KEY ix_assumption_issue (issue_key, reader_name)
+)`;
+
 const runner = migrationRunner
   .enqueue('v001_create_lock', CREATE_LOCK)
   .enqueue('v002_create_pin', CREATE_PIN)
@@ -127,7 +147,8 @@ const runner = migrationRunner
   .enqueue('v007_rename_pin', 'RENAME TABLE cl_pin TO sm_pin')
   .enqueue('v008_rename_drift', 'RENAME TABLE cl_drift TO sm_drift')
   .enqueue('v009_rename_receipt', 'RENAME TABLE cl_receipt TO sm_receipt')
-  .enqueue('v010_rename_event', 'RENAME TABLE cl_event TO sm_event');
+  .enqueue('v010_rename_event', 'RENAME TABLE cl_event TO sm_event')
+  .enqueue('v011_create_assumption', CREATE_ASSUMPTION);
 
 let ready = null;
 

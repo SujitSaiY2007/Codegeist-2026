@@ -52,6 +52,7 @@ export async function setLockState(issueKey, state, now) {
 }
 
 export async function deleteLock(issueKey) {
+  await query('DELETE FROM sm_assumption WHERE issue_key = ?', issueKey);
   await query('DELETE FROM sm_receipt WHERE issue_key = ?', issueKey);
   await query('DELETE FROM sm_event WHERE issue_key = ?', issueKey);
   await query('DELETE FROM sm_drift WHERE issue_key = ?', issueKey);
@@ -426,4 +427,31 @@ export async function pinsPageTitled(issueKey, titlePrefix) {
     `${titlePrefix}%`,
   );
   return rows.length > 0;
+}
+
+/* ----------------------------------------------------------- assumptions */
+
+/** Replaces one reader's assumptions for a work item: the latest list is the one that counts. */
+export async function replaceAssumptions(issueKey, readerName, rows) {
+  await query('DELETE FROM sm_assumption WHERE issue_key = ? AND reader_name = ?', issueKey, readerName);
+  for (const row of rows) {
+    await query(
+      `INSERT INTO sm_assumption (issue_key, reader_name, source_type, source_id, section_key, section_title, quote, read_version, account_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      issueKey,
+      readerName,
+      row.sourceType,
+      row.sourceId,
+      row.sectionKey,
+      row.sectionTitle ?? null,
+      row.quote,
+      row.readVersion ?? null,
+      row.accountId ?? null,
+      row.now,
+    );
+  }
+}
+
+export async function getAssumptions(issueKey) {
+  return query('SELECT * FROM sm_assumption WHERE issue_key = ? ORDER BY reader_name, id LIMIT 100', issueKey);
 }

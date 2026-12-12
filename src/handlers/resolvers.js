@@ -13,6 +13,8 @@ import { issueAccess } from '../services/atlassian.js';
 import { attestNoAgent, staleAgentWorkForPage, staleAgentWorkForProject, verifyLock } from '../services/gate.js';
 import { nextStep, tourState } from '../lib/tour.js';
 import { SAMPLE_AGENT } from '../lib/nextstep.js';
+import { checkAssumptions, firstSentences, recordAssumptions, visibleTo } from '../services/assumptions.js';
+import { runAssumptionEvaluation } from '../lib/assumptions.js';
 
 /**
  * Resolvers for the UI Kit surfaces. The work item, project and page always
@@ -51,9 +53,10 @@ function parseData(data) {
 async function panel(issueKey) {
   const status = await getContextStatus(issueKey);
   if (!status.locked) return { ...status, issueKey, guardrail: GUARDRAIL };
-  const [isSample, bypassed] = await Promise.all([
+  const [isSample, bypassed, assumptions] = await Promise.all([
     repo.pinsPageTitled(issueKey, SAMPLE_TITLE),
     repo.getEventsForIssues([issueKey], ['DONE_WHILE_BLOCKED']),
+    checkAssumptions(issueKey).catch(() => ({ items: [] })),
   ]);
   // Shown while the item is still in Done; the event itself stays in the log either way.
   const last = status.state === 'closed' ? bypassed[bypassed.length - 1] : null;
@@ -61,6 +64,7 @@ async function panel(issueKey) {
     ...status,
     issueKey,
     isSample,
+    assumptions: visibleTo(assumptions, status.sources),
     doneWhileBlocked: last ? { at: Number(last.created_at), accountId: last.account_id, readiness: parseData(last.data).readiness || null } : null,
     validatorBlocks: !status.doneReadiness.ready,
     guardrail: GUARDRAIL,
@@ -107,12 +111,16 @@ resolver.define('sampleAgent', async (req) => {
   let message;
   if (step === 'pack') {
     const r = await getContextPack({ issueKey, readerName: SAMPLE_AGENT, readerKind: 'agent', accountId });
-    message = `Sample agent pulled the context pack: ${r.receiptsWritten} section receipt(s) at the current version.`;
+    const a = await recordAssumptions({ issueKey, readerName: SAMPLE_AGENT, text: await firstSentences(issueKey), accountId });
+    message = `Sample agent pulled the context pack: ${r.receiptsWritten} section receipt(s) at the current version, and recorded ${a.recorded.length} sentence(s) its work relies on.`;
   } else if (step === 'delta') {
     const r = await getContextDelta({ issueKey, readerName: SAMPLE_AGENT, readerKind: 'agent', accountId });
     const changed = r.changed?.length || 0;
     if (r.status === 'first-read') message = 'Sample agent had no earlier receipt, so it pulled the full context pack.';
-    else if (changed) message = `Sample agent pulled the delta: ${changed} changed section(s), each with a word diff against the version it read. Its receipts now match the lock.`;
+    else if (changed) {
+      await recordAssumptions({ issueKey, readerName: SAMPLE_AGENT, text: await firstSentences(issueKey), accountId });
+      message = `Sample agent pulled the delta: ${changed} changed section(s), each with a word diff against the version it read. Its receipts now match the lock, and it recorded what its updated work relies on.`;
+    }
     else message = 'Sample agent pulled the delta: nothing changed since its last read.';
   } else if (step === 'verify') {
     const r = await verifyLock({ issueKey, agentName: SAMPLE_AGENT, accountId });
@@ -131,7 +139,7 @@ resolver.define('getEventLog', async (req) => {
 
 resolver.define('getGuardrail', async () => ({ text: GUARDRAIL }));
 
-resolver.define('runEvaluation', async () => ({ ...runEvaluation(), receipts: runReceiptEvaluation() }));
+resolver.define('runEvaluation', async () => ({ ...runEvaluation(), receipts: runReceiptEvaluation(), assumptions: runAssumptionEvaluation() }));
 
 resolver.define('markRead', async (req) => {
   const issueKey = issueKeyOf(req);
