@@ -7,6 +7,17 @@ modules:
       render: native
       title: Specmoor
       icon: resource:static-assets;icon.svg
+  jira:issueContext:
+    - key: specmoor-issue-context
+      resource: issue-panel
+      resolver:
+        function: resolver
+      render: native
+      title: Specmoor
+      label: Specmoor
+      icon: resource:static-assets;icon.svg
+      dynamicProperties:
+        function: contextStatus
   jira:projectPage:
     - key: specmoor-ship-check
       resource: ship-check
@@ -276,6 +287,8 @@ modules:
       handler: index.runMigrations
     - key: validateDone
       handler: index.validateDone
+    - key: contextStatus
+      handler: index.contextStatus
     - key: packAction
       handler: index.getContextPackAction
     - key: deltaAction

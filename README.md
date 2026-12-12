@@ -44,7 +44,7 @@ In Progress ──────────┘        (always re-read live,      
 
 ### Forge modules
 
-`jira:issuePanel`, `jira:projectPage`, `confluence:contentBylineItem`, `jira:workflowValidator`, `trigger` (Jira issue updated, Confluence page updated, live-doc snapshot and publish, app installed), `scheduledTrigger` (5-minute sweep, migrations), `sql`, `rovo:agent`, `action` x8, `rovo:mcp` (6 tools).
+`jira:issuePanel`, `jira:issueContext` (Done readiness on every work item), `jira:projectPage`, `confluence:contentBylineItem`, `jira:workflowValidator`, `trigger` (Jira issue updated, Confluence page updated, live-doc snapshot and publish, app installed), `scheduledTrigger` (5-minute sweep, migrations), `sql`, `rovo:agent`, `action` x8, `rovo:mcp` (6 tools).
 
 The app is Jira-required and Confluence-optional (`app.compatibility`), so one installation, and one Forge SQL store, serves both products.
 
@@ -90,7 +90,7 @@ Install Specmoor on both Jira and Confluence. Rovo must be on for step 3 (it is 
 7. For an item no agent touched, select **No coding agent worked on this** instead. It holds only for the lock it was recorded against.
 8. Open **specmoor.lock.json** and **Event log** (with chain verification) in the panel.
 9. On Ship check, select **Run evaluation**: 12 of 12 edits, 14 of 14 receipt-matches-lock scenarios, 12 of 12 reverse lookups.
-10. Optional, to have Jira enforce the gate: in a company-managed project's workflow, add the **Specmoor - context reviewed** validator to the transition to Done.
+10. Optional: the panel and the **Specmoor** sidebar status show the gate on every item without any setup. To have Jira also refuse the move, a Jira admin adds the **Specmoor - context reviewed** validator to the transition to Done (company-managed project: Project settings → Workflows → edit → Done transition → Rules → Add). Ship check lists the same steps. Jira does not let apps attach validators themselves.
 
 With a real coding agent (Claude Code, Cursor or any MCP client), the agent calls `get-context-pack`, `get-context-delta` and `verify-lock` over MCP instead of step 3 and 6; see below.
 
