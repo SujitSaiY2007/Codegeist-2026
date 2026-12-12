@@ -1,5 +1,6 @@
-import React from 'react';
-import { Box, Inline, Lozenge, Text, xcss } from '@forge/react';
+import React, { useEffect, useState } from 'react';
+import { Box, Button, Inline, Lozenge, Text, xcss } from '@forge/react';
+import { rovo } from '@forge/bridge';
 
 export const cardStyle = xcss({
   padding: 'space.150',
@@ -84,5 +85,43 @@ export function ErrorBox({ error }) {
     <Box xcss={quietCardStyle}>
       <Text color="color.text.danger">{error}</Text>
     </Box>
+  );
+}
+
+/** The Specmoor Steward Rovo agent, as rovo.open expects it (agentKey is the rovo:agent module key). */
+export const STEWARD = { type: 'forge', agentKey: 'specmoor-steward', agentName: 'Specmoor Steward' };
+
+/** true, false, or null while checking: whether this site has Rovo. Free sites do not. */
+export function useRovo() {
+  const [enabled, setEnabled] = useState(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => rovo.isEnabled())
+      .then((on) => live && setEnabled(Boolean(on)))
+      .catch(() => live && setEnabled(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return enabled;
+}
+
+/**
+ * Opens Rovo chat with the Specmoor Steward and a ready prompt. If the
+ * product cannot open Rovo from here, onFallback gets the words to type.
+ */
+export function StewardButton({ prompt, children, appearance = 'default', isDisabled = false, onFallback }) {
+  const open = async () => {
+    try {
+      await rovo.open({ ...STEWARD, prompt });
+    } catch (error) {
+      if (onFallback) onFallback(`Open Rovo, choose Specmoor Steward and ask: "${prompt}"`);
+    }
+  };
+  return (
+    <Button appearance={appearance} isDisabled={isDisabled} onClick={open}>
+      {children}
+    </Button>
   );
 }

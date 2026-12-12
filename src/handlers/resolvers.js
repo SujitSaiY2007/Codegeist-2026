@@ -6,11 +6,13 @@ import { getEventLog, verifyLog } from '../services/ledger.js';
 import { runEvaluation } from '../lib/evalset.js';
 import { runReceiptEvaluation } from '../lib/receipteval.js';
 import { GUARDRAIL } from '../lib/guardrail.js';
-import { findImpactedWork, getContextStatus, markRead } from '../services/receipts.js';
+import { findImpactedWork, getContextDelta, getContextPack, getContextStatus, markRead } from '../services/receipts.js';
 import { getShipCheck } from '../services/shipcheck.js';
-import { createSample, SAMPLE_TITLE, simulateSpecChange } from '../services/sample.js';
+import { createSample, SAMPLE_TITLE, simulateCosmeticChange, simulateSpecChange } from '../services/sample.js';
 import { issueAccess } from '../services/atlassian.js';
-import { attestNoAgent, staleAgentWorkForPage, staleAgentWorkForProject } from '../services/gate.js';
+import { attestNoAgent, staleAgentWorkForPage, staleAgentWorkForProject, verifyLock } from '../services/gate.js';
+import { nextStep, tourState } from '../lib/tour.js';
+import { SAMPLE_AGENT } from '../lib/nextstep.js';
 
 /**
  * Resolvers for the UI Kit surfaces. The work item, project and page always
@@ -38,9 +40,31 @@ function pageIdOf(req) {
   return String(id);
 }
 
+function parseData(data) {
+  try {
+    return JSON.parse(data || '{}');
+  } catch {
+    return {};
+  }
+}
+
 async function panel(issueKey) {
   const status = await getContextStatus(issueKey);
-  return { ...status, validatorBlocks: status.locked ? !status.doneReadiness.ready : false, guardrail: GUARDRAIL };
+  if (!status.locked) return { ...status, issueKey, guardrail: GUARDRAIL };
+  const [isSample, bypassed] = await Promise.all([
+    repo.pinsPageTitled(issueKey, SAMPLE_TITLE),
+    repo.getEventsForIssues([issueKey], ['DONE_WHILE_BLOCKED']),
+  ]);
+  // Shown while the item is still in Done; the event itself stays in the log either way.
+  const last = status.state === 'closed' ? bypassed[bypassed.length - 1] : null;
+  return {
+    ...status,
+    issueKey,
+    isSample,
+    doneWhileBlocked: last ? { at: Number(last.created_at), accountId: last.account_id, readiness: parseData(last.data).readiness || null } : null,
+    validatorBlocks: !status.doneReadiness.ready,
+    guardrail: GUARDRAIL,
+  };
 }
 
 resolver.define('getPanel', async (req) => panel(issueKeyOf(req)));
@@ -65,6 +89,38 @@ resolver.define('resolve', async (req) => {
   const { ids, outcome, note, ref } = req.payload || {};
   const result = await resolveDrift({ issueKey, driftIds: ids, outcome, note, ref, accountId: req.context.accountId });
   return { result, panel: await panel(issueKey) };
+});
+
+/**
+ * The built-in sample agent, for sites without Rovo and without an MCP
+ * client. It only works on the one-click sample's work items, writes its
+ * receipts under the name "Sample agent", and runs the same code as the
+ * get-context-pack, get-context-delta and verify-lock MCP tools.
+ */
+resolver.define('sampleAgent', async (req) => {
+  const issueKey = issueKeyOf(req);
+  if (!(await repo.pinsPageTitled(issueKey, SAMPLE_TITLE))) {
+    throw new Error('The sample agent only works on the sample work items. Use a real coding agent over MCP, or the Specmoor Steward in Rovo.');
+  }
+  const accountId = req.context.accountId;
+  const step = req.payload?.step;
+  let message;
+  if (step === 'pack') {
+    const r = await getContextPack({ issueKey, readerName: SAMPLE_AGENT, readerKind: 'agent', accountId });
+    message = `Sample agent pulled the context pack: ${r.receiptsWritten} section receipt(s) at the current version.`;
+  } else if (step === 'delta') {
+    const r = await getContextDelta({ issueKey, readerName: SAMPLE_AGENT, readerKind: 'agent', accountId });
+    const changed = r.changed?.length || 0;
+    if (r.status === 'first-read') message = 'Sample agent had no earlier receipt, so it pulled the full context pack.';
+    else if (changed) message = `Sample agent pulled the delta: ${changed} changed section(s), each with a word diff against the version it read. Its receipts now match the lock.`;
+    else message = 'Sample agent pulled the delta: nothing changed since its last read.';
+  } else if (step === 'verify') {
+    const r = await verifyLock({ issueKey, agentName: SAMPLE_AGENT, accountId });
+    message = `verify-lock: ${r.verdict}. ${r.guidance}`;
+  } else {
+    throw new Error('Unknown step.');
+  }
+  return { message, panel: await panel(issueKey) };
 });
 
 resolver.define('getEventLog', async (req) => {
@@ -125,6 +181,37 @@ resolver.define('getShipCheck', async (req) => getShipCheck(projectKeyOf(req)));
 resolver.define('createSample', async (req) => {
   const projectKey = projectKeyOf(req);
   return createSample({ projectKey, spaceKey: req.payload?.spaceKey || null, accountId: req.context.accountId });
+});
+
+resolver.define('getTour', async (req) => {
+  const projectKey = projectKeyOf(req);
+  const sample = await repo.findSamplePage(projectKey, SAMPLE_TITLE);
+  if (!sample) {
+    const state = tourState({ hasSample: false });
+    return { state, next: nextStep(state), items: [] };
+  }
+  const pinned = await repo.getIssuesPinningSource('page', sample.source_id);
+  const keys = pinned.map((row) => row.issue_key);
+  const events = await repo.getEventsForIssues(keys, ['CONTEXT_PACK_ISSUED', 'DRIFT_DETECTED', 'DRIFT_RESOLVED', 'LOCK_VERIFIED', 'NO_AGENT_ATTESTED']);
+  const state = tourState({ hasSample: true, events, lockStates: pinned.map((row) => row.state) });
+  // The item built only on the Refunds section is the one the testing steps follow.
+  const byFewest = [...pinned].sort((a, b) => Number(a.sections) - Number(b.sections));
+  const refund = pinned.find((row) => /refund window/i.test(row.summary || '')) || byFewest[0] || null;
+  return {
+    state,
+    next: nextStep(state),
+    pageId: String(sample.source_id),
+    pageTitle: sample.source_title,
+    focus: refund ? refund.issue_key : null,
+    items: pinned.map((row) => ({ key: row.issue_key, summary: row.summary, state: row.state, openChanges: Number(row.open_drift || 0) })),
+  };
+});
+
+resolver.define('simulateCosmetic', async (req) => {
+  const projectKey = projectKeyOf(req);
+  const sample = await repo.findSamplePage(projectKey, SAMPLE_TITLE);
+  if (!sample) throw new Error('Create the sample first.');
+  return simulateCosmeticChange({ pageId: sample.source_id });
 });
 
 resolver.define('simulateChange', async (req) => {

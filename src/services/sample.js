@@ -195,3 +195,40 @@ export async function simulateSpecChange({ pageId }) {
     }),
   };
 }
+
+/**
+ * The contrast to the refund window change: a case-only edit to the same
+ * section. Specmoor shows it as cosmetic on the same work items, and Done
+ * readiness does not move. Toggles, so it can be repeated.
+ */
+export async function simulateCosmeticChange({ pageId }) {
+  const response = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}?body-format=storage`);
+  const page = await json(response, 'Reading the sample spec');
+  const before = page.body?.storage?.value || '';
+  const lower = 'Customers can request a refund';
+  const upper = 'Customers can request a Refund';
+  const capitalise = before.includes(lower);
+  if (!capitalise && !before.includes(upper)) throw new Error('The sample spec no longer has the refund window sentence. Create a new sample.');
+  const after = capitalise ? before.replace(lower, upper) : before.replace(upper, lower);
+  const update = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: String(pageId),
+      status: 'current',
+      title: page.title,
+      body: { representation: 'storage', value: after },
+      version: { number: page.version.number + 1, message: 'Capitalisation only (Specmoor sample)' },
+    }),
+  });
+  await json(update, 'Updating the sample spec');
+  const result = await detectSource('page', String(pageId), { userFallback: true });
+  const flagged = result.flaggedIssues || [];
+  return {
+    pageId: String(pageId),
+    changes: result.changes.length,
+    message: capitalise
+      ? `Changed "refund" to "Refund" in the refund window rule. ${flagged.length ? `${flagged.join(', ')} show it as cosmetic` : 'It shows as cosmetic on the work built on that section'}, and Done readiness does not move: case, formatting and punctuation never block. Click again to change it back.`
+      : 'Changed "Refund" back to "refund". Click again to repeat the cosmetic edit.',
+  };
+}

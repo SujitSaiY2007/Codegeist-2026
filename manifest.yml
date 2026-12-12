@@ -115,9 +115,10 @@ modules:
         pack, the sections and versions you received; for the delta, each changed section with its word diff;
         for verify-lock, the verdict and any section that does not match.
       conversationStarters:
-        - What changed in the context of this work item?
+        - What changed in the context of this work item, and what should we redo?
+        - Get the context pack for this work item as agent Rovo
+        - Verify the lock for this work item as agent Rovo
         - Which work is built on this page?
-        - Who built on an outdated version of the spec?
         - Draft a comment that explains what to redo
       actions:
         - get-context-status
