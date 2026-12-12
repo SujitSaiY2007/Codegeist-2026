@@ -85,6 +85,32 @@ async function startIssue(issueKey) {
   return moved.ok;
 }
 
+/**
+ * Moves a work item to Done as the person who clicked, the way they would in
+ * Jira. If a Done validator is attached and refuses, Jira's own message is
+ * returned so the demo can show it.
+ */
+export async function moveToDone(issueKey) {
+  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`);
+  const data = await json(response, `Reading transitions of ${issueKey}`);
+  const toDone = (data?.transitions || []).find((t) => t.to?.statusCategory?.key === 'done');
+  if (!toDone) return { moved: false, refused: false, message: 'This workflow has no move to Done from the current status.' };
+  const moved = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transition: { id: toDone.id } }),
+  });
+  if (moved.ok) return { moved: true, refused: false, status: toDone.to?.name || 'Done' };
+  let message = `Jira answered ${moved.status}.`;
+  try {
+    const body = await moved.json();
+    message = [...(body.errorMessages || []), ...Object.values(body.errors || {})].join(' ') || message;
+  } catch {
+    /* keep the status line */
+  }
+  return { moved: false, refused: true, message };
+}
+
 export async function createSample({ projectKey, spaceKey = null, accountId = null }) {
   const space = await pickSpace(spaceKey);
   const pageResponse = await api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
@@ -184,6 +210,7 @@ export async function simulateSpecChange({ pageId }) {
     flaggedIssues: result.flaggedIssues || [],
     revertedIssues: result.revertedIssues || [],
     emailed: result.emailed || [],
+    emailRefused: result.emailRefused || [],
     message: describeSpecChange({
       from: shrink ? 30 : 14,
       to: shrink ? 14 : 30,

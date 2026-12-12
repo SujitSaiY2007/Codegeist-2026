@@ -22,12 +22,16 @@ const MIN_QUOTE = 8;
 
 /** One assumption per line (bullets and wrapping quotes are stripped), unique, capped. */
 export function parseAssumptions(input) {
-  const lines = (Array.isArray(input) ? input : String(input || '').split(/\r?\n|\s\|\s/))
+  // Language models often wrap the list in backticks or a code fence.
+  const raw = Array.isArray(input) ? input : String(input || '').replace(/```[a-z]*/gi, '\n').split(/\r?\n|\s\|\s/);
+  const lines = raw
     .map((line) =>
       String(line)
         .trim()
+        .replace(/^[`"“'‘]+|[`"”'’]+$/g, '')
+        .trim()
         .replace(/^([-*•]|\d+[.)])\s+/, '')
-        .replace(/^["“'‘]+|["”'’]+$/g, '')
+        .replace(/^[`"“'‘]+|[`"”'’]+$/g, '')
         .trim(),
     )
     .filter((line) => line.length >= MIN_QUOTE);

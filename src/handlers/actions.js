@@ -4,6 +4,7 @@ import { verifyLog } from '../services/ledger.js';
 import { verifyLock } from '../services/gate.js';
 import { checkAssumptions, recordAssumptions, visibleTo } from '../services/assumptions.js';
 import { addComment, getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
+import { noteExplained } from '../services/explained.js';
 
 /**
  * Rovo actions. The same actions are the tools of the Specmoor MCP server,
@@ -60,9 +61,10 @@ export async function recordAssumptionsAction(payload, context) {
   'record-assumptions');
 }
 
-export async function getContextStatusAction(payload) {
+export async function getContextStatusAction(payload, context) {
   return withIssue(payload, async (issueKey) => {
     const status = await getContextStatus(issueKey, { checkAccess: true, withText: true });
+    if (status.locked) await noteExplained(issueKey, status.openChanges, { accountId: accountIdOf(context) }).catch(() => null);
     const assumptions = status.locked ? visibleTo(await checkAssumptions(issueKey).catch(() => ({ items: [] })), status.sources) : { items: [] };
     if (!status.locked) return { issueKey, locked: false, guidance: 'This work item has no context lock yet. It is created when the item moves to In Progress, or from the Specmoor panel.' };
     return {

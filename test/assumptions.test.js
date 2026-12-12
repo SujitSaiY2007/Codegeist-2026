@@ -38,3 +38,11 @@ test('a broken assumption names the sentence that replaced it, with a diff', () 
   assert.equal(checkAssumption('x y z w', null).state, 'broke');
   assert.equal(checkAssumption('Refunds within 30 days', 'Shipping is free.').now, null);
 });
+
+test('backticks and code fences from a language model are stripped', () => {
+  assert.deepEqual(parseAssumptions('`Customers can request a refund within 30 days of delivery.\n- The order page shows the days left in the refund window`'), [
+    'Customers can request a refund within 30 days of delivery.',
+    'The order page shows the days left in the refund window',
+  ]);
+  assert.deepEqual(parseAssumptions('```\n- "Orders ship within 2 business days."\n```'), ['Orders ship within 2 business days.']);
+});

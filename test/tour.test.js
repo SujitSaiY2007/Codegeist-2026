@@ -30,7 +30,7 @@ test('verify-lock before the spec change does not count as catching up', () => {
   ];
   const state = tourState({ hasSample: true, events });
   assert.equal(state.caughtUp, false);
-  assert.equal(nextStep(state), 'resolved');
+  assert.equal(nextStep(state), 'explained');
 });
 
 test('a reverted change is not a resolution', () => {
@@ -42,6 +42,7 @@ test('the full loop ticks every tracked step', () => {
   const events = [
     ev('CONTEXT_PACK_ISSUED', 2),
     ev('DRIFT_DETECTED', 4, { severity: 'material' }),
+    ev('CHANGE_EXPLAINED', 4, { changes: ['1'] }),
     ev('DRIFT_RESOLVED', 5, { outcome: 'code-updated' }),
     ev('LOCK_VERIFIED', 6, { verdict: 'current' }),
     ev('DRIFT_DETECTED', 7, { severity: 'cosmetic' }),
@@ -49,7 +50,25 @@ test('the full loop ticks every tracked step', () => {
   const state = tourState({ hasSample: true, events, lockStates: ['active', 'closed'] });
   assert.deepEqual(
     { ...state, attested: undefined },
-    { sample: true, agentRead: true, specChanged: true, caughtUp: true, resolved: true, cosmetic: true, done: true, attested: undefined },
+    { sample: true, agentRead: true, specChanged: true, explained: true, caughtUp: true, resolved: true, cosmetic: true, done: true, attested: undefined },
   );
   assert.equal(nextStep(state), null);
+});
+
+test('asking the Steward what changed ticks the explain step', () => {
+  const state = tourState({ hasSample: true, events: [ev('CONTEXT_PACK_ISSUED', 2), ev('DRIFT_DETECTED', 4, { severity: 'material' }), ev('CHANGE_EXPLAINED', 5, { changes: ['1'] })] });
+  assert.equal(state.explained, true);
+  assert.equal(nextStep(state), 'resolved');
+});
+
+test('an explanation before the spec change does not count', () => {
+  const state = tourState({ hasSample: true, events: [ev('CHANGE_EXPLAINED', 3, { changes: ['9'] }), ev('DRIFT_DETECTED', 4, { severity: 'material' })] });
+  assert.equal(state.explained, false);
+});
+
+test('once the change is resolved, an unasked explain step no longer holds the tour', () => {
+  const events = [ev('CONTEXT_PACK_ISSUED', 2), ev('DRIFT_DETECTED', 4, { severity: 'material' }), ev('DRIFT_RESOLVED', 5, { outcome: 'code-updated' })];
+  const state = tourState({ hasSample: true, events });
+  assert.equal(state.explained, false);
+  assert.equal(nextStep(state), 'caughtUp');
 });

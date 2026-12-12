@@ -383,7 +383,7 @@ function NextStep({ data, busy, onSample, onNotice }) {
             : null}
         </ButtonGroup>
         {rovoOn !== false ? (
-          <Text size="small" color="color.text.subtlest">{`Opens Rovo with the Specmoor Steward and asks: “${step.steward[0].prompt}”`}</Text>
+          <Text size="small" color="color.text.subtlest">{`Opens Rovo with the Specmoor Steward and asks: “${step.steward[0].prompt}” When the Steward has answered, select Refresh above to see the new state.`}</Text>
         ) : (
           <Text size="small" color="color.text.subtlest">
             {data.isSample
