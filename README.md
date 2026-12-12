@@ -79,7 +79,7 @@ After changing scopes or modules, run `forge deploy` then `forge install --demo-
 
 ## Try it (testing steps for judges)
 
-Install Specmoor on both Jira and Confluence. Rovo must be on for step 3 (it is on demo sites). No coding agent or MCP client is needed: the Specmoor Steward Rovo agent can play the coding agent.
+Install Specmoor on both Jira and Confluence. Rovo must be on for step 3 (it is on demo sites). No coding agent or MCP client is needed: the Specmoor Steward Rovo agent can play the coding agent. If the Ship check tab shows a Jira 404 right after installing, wait a minute and reload the page.
 
 1. Make sure Confluence has at least one space (any name). Open any company-managed Jira project, then **Apps → Specmoor Ship check** and select **Create sample**. It creates a "Checkout spec" page in your first Confluence space and three work items: one depends on the whole spec, one only on its *Refunds* section, one only on *Receipts*. The first two start right away, so their context is locked.
 2. Open the item that depends on *Refunds*. The **Specmoor** panel lists what it was built on, and Done readiness reads **Blocked (no agent receipt)**: no coding agent has read this context yet.
