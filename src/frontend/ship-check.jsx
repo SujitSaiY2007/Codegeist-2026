@@ -228,6 +228,29 @@ function Evaluation() {
   );
 }
 
+function EnforceDone() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Stack space="space.100">
+      <Inline spread="space-between" alignBlock="center">
+        <Heading size="xsmall">Have Jira enforce Done (optional)</Heading>
+        <Button appearance="subtle" onClick={() => setOpen(!open)}>
+          {open ? 'Hide' : 'Show steps'}
+        </Button>
+      </Inline>
+      {open ? (
+        <Stack space="space.050">
+          <Text>The panel and the sidebar already show Done readiness on every work item. To make Jira refuse the move to Done as well, a Jira admin adds the validator once per workflow (company-managed projects):</Text>
+          <Text>1. Project settings, then Workflows, then edit the workflow.</Text>
+          <Text>2. Select the transition into Done, then Rules (or Validators), then Add.</Text>
+          <Text>3. Choose Specmoor - context reviewed, then publish the workflow.</Text>
+          <Text>Jira does not let apps add validators to a workflow themselves, so this one step stays manual.</Text>
+        </Stack>
+      ) : null}
+    </Stack>
+  );
+}
+
 function App() {
   const [data, setData] = useState(null);
   const [stale, setStale] = useState(null);
@@ -316,6 +339,8 @@ function App() {
       ))}
 
       <Evaluation />
+
+      <EnforceDone />
     </Stack>
   );
 }
