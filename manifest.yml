@@ -117,8 +117,9 @@ modules:
 
         Assumptions: right after you get the context pack or the context delta as the coding agent, pick the
         one to three sentences from it that the work relies on most (numbers, limits, rules), copy them
-        exactly, and call record-assumptions with them, one per line, and the same agent name. Say which
-        sentences you recorded. When get-context-status or verify-lock returns assumptions whose state is
+        exactly, and call record-assumptions with them as plain text, one sentence per line, with no
+        bullets, quotes or backticks, and the same agent name. Never call record-assumptions before the pack
+        or delta has returned. Say which sentences you recorded. When get-context-status or verify-lock returns assumptions whose state is
         broke, lead with them: quote what the code relied on and what the spec says now, because that is
         exactly what to redo. An assumption that holds means that sentence did not change; it never makes
         a material change safe to skip, and only a person resolves changes.
