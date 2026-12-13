@@ -32,11 +32,12 @@ export function tourState({ hasSample, events = [], lockStates = [] }) {
     resolved: of('DRIFT_RESOLVED').some((r) => r.data.outcome && r.data.outcome !== 'reverted'),
     cosmetic: of('DRIFT_DETECTED').some((r) => r.data.severity && r.data.severity !== 'material'),
     done: lockStates.includes('closed'),
+    proof: of('PROOF_CHECKED').length > 0,
     attested: of('NO_AGENT_ATTESTED').length > 0,
   };
 }
 
-export const TOUR_ORDER = ['sample', 'agentRead', 'specChanged', 'explained', 'resolved', 'caughtUp', 'cosmetic', 'done'];
+export const TOUR_ORDER = ['sample', 'agentRead', 'specChanged', 'explained', 'resolved', 'caughtUp', 'cosmetic', 'done', 'proof'];
 
 /**
  * True when a step can no longer be done in this run: the Steward can only

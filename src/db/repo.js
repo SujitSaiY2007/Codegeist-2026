@@ -307,7 +307,7 @@ export async function getLocksForProject(projectKey) {
 /** The newest sample spec page that work in this project depends on. */
 export async function findSamplePage(projectKey, titlePrefix) {
   const rows = await query(
-    `SELECT p.source_id, p.source_title FROM sm_pin p JOIN sm_lock l ON l.issue_key = p.issue_key
+    `SELECT p.source_id, p.source_title, p.source_link FROM sm_pin p JOIN sm_lock l ON l.issue_key = p.issue_key
      WHERE l.project_key = ? AND p.source_type = 'page' AND p.source_title LIKE ?
      ORDER BY p.pinned_at DESC LIMIT 1`,
     projectKey,

@@ -19,9 +19,10 @@ import ForgeReconciler, {
   Textfield,
   User,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, view } from '@forge/bridge';
 import { nextStepFor } from '../lib/nextstep.js';
-import { cardStyle, Diff, ErrorBox, formatWhen, quietCardStyle, SeverityLozenge, StewardButton, useRovo } from './shared.jsx';
+import { cardStyle, Diff, ErrorBox, formatWhen, Notice, quietCardStyle, SeverityLozenge, StewardButton, useRovo } from './shared.jsx';
+import { Guide } from './guide.jsx';
 
 const OUTCOMES = [
   { label: 'Code updated', value: 'code-updated' },
@@ -182,7 +183,7 @@ function ReceiptsTable({ sources }) {
             key: 'reader',
             content:
               receipt.kind === 'agent' ? (
-                <Text>🤖 {receipt.reader}</Text>
+                <Text>{`${receipt.reader} (agent)`}</Text>
               ) : receipt.accountId ? (
                 <User accountId={receipt.accountId} />
               ) : (
@@ -231,7 +232,7 @@ function EventLog() {
               key: 'who',
               content:
                 event.actorKind === 'agent' ? (
-                  <Text size="small">{`🤖 ${event.actorName || 'agent'}`}</Text>
+                  <Text size="small">{`${event.actorName || 'Agent'} (agent)`}</Text>
                 ) : event.accountId ? (
                   <User accountId={event.accountId} />
                 ) : (
@@ -396,7 +397,48 @@ function NextStep({ data, busy, onSample, onNotice }) {
   );
 }
 
+/**
+ * The right-hand sidebar (jira:issueContext): the short version of the
+ * panel, Done readiness first, with the judge guide docked under it on the
+ * sample work items.
+ */
+function Sidebar({ data, onRefresh }) {
+  if (!data.locked) {
+    return (
+      <Stack space="space.150">
+        <Lozenge>No context lock</Lozenge>
+        <Text size="small" color="color.text.subtle">Specmoor locks the spec and linked work this item is built on when it moves to In Progress. The Specmoor panel below can lock it now.</Text>
+        <Guide onAdvance={onRefresh} />
+      </Stack>
+    );
+  }
+  const ready = data.doneReadiness.ready;
+  const gate = data.receiptGate;
+  const a = data.assumptions;
+  return (
+    <Stack space="space.150">
+      <Stack space="space.075">
+        <Text size="small" color="color.text.subtlest">Done readiness</Text>
+        <Inline>
+          <Lozenge appearance={ready ? 'success' : 'removed'}>{ready ? 'Ready' : 'Blocked'}</Lozenge>
+        </Inline>
+        <Text size="small">{data.doneReadiness.label.replace(/^(Ready|Blocked) ?/, '').replace(/^\((.*)\)$/, '$1') || data.doneReadiness.label}</Text>
+      </Stack>
+      {data.doneWhileBlocked ? <Lozenge appearance="removed">Moved to Done while blocked</Lozenge> : null}
+      <Stack space="space.050">
+        <Text size="small" color="color.text.subtle">{`${data.counts.sections} sections locked from ${data.counts.sources} sources`}</Text>
+        <Text size="small" color="color.text.subtle">{data.counts.open ? `${data.counts.open} open change${data.counts.open > 1 ? 's' : ''}, ${data.counts.material} material` : 'No open changes'}</Text>
+        {gate && gate.agent ? <Text size="small" color="color.text.subtle">{`Agent ${gate.agent}: ${gate.ready ? 'receipts match the lock' : 'built on an old version'}`}</Text> : null}
+        {a && a.total ? <Text size="small" color={a.broke ? 'color.text.danger' : 'color.text.subtle'}>{a.broke ? `${a.broke} of ${a.total} assumptions broke` : `All ${a.total} assumptions hold`}</Text> : null}
+      </Stack>
+      <Guide onAdvance={onRefresh} />
+    </Stack>
+  );
+}
+
 function App() {
+  const [moduleKey, setModuleKey] = useState(null);
+  const [guideOn, setGuideOn] = useState(null);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -422,10 +464,21 @@ function App() {
 
   useEffect(() => {
     run('getPanel', {});
+    view
+      .getContext()
+      .then((context) => setModuleKey(context?.moduleKey || ''))
+      .catch(() => setModuleKey(''));
   }, []);
+
+  // Quiet refresh when the guide sees a step finish (here, in Rovo or over MCP).
+  const quietRefresh = () =>
+    invoke('getPanel', {})
+      .then((next) => setData(next))
+      .catch(() => null);
 
   if (!data && !error) return <Spinner label="Loading Specmoor" />;
   if (!data) return <ErrorBox error={error} />;
+  if (moduleKey === 'specmoor-issue-context') return <Sidebar data={data} onRefresh={quietRefresh} />;
 
   if (!data.locked) {
     return (
@@ -461,7 +514,7 @@ function App() {
               ? `${data.doneReadiness.detail || ''} ${data.counts.sections} sections from ${data.counts.sources} sources, locked ${formatWhen(data.lockedAt)}.${open.length ? ` ${open.length} cosmetic change(s) to look at, none blocking.` : ''}`
               : data.doneReadiness.detail}
         </Text>
-        {data.doneReadiness.ready ? null : <Text size="small">The Specmoor workflow validator enforces this check on the transition to Done.</Text>}
+        {data.doneReadiness.ready ? null : <Text size="small">With the optional Specmoor validator on the Done transition, Jira refuses the move until this is Ready. Without it, a move past Blocked is recorded and flagged.</Text>}
       </SectionMessage>
 
       {data.doneWhileBlocked ? (
@@ -472,12 +525,15 @@ function App() {
         </SectionMessage>
       ) : null}
 
-      <NextStep
-        data={data}
-        busy={busy}
-        onNotice={setNotice}
-        onSample={(step) => run('sampleAgent', { step }, (r) => r.message)}
-      />
+      {data.isSample ? <Guide onAdvance={quietRefresh} onData={(g) => setGuideOn(Boolean(g?.enabled))} /> : null}
+      {data.isSample && guideOn !== false ? null : (
+        <NextStep
+          data={data}
+          busy={busy}
+          onNotice={setNotice}
+          onSample={(step) => run('sampleAgent', { step }, (r) => r.message)}
+        />
+      )}
 
       <ReceiptCheck gate={data.receiptGate} busy={busy} onAttest={() => run('attestNoAgent', {}, () => 'Recorded: no coding agent worked on this, for the current lock.')} />
 
@@ -540,7 +596,7 @@ function App() {
         </Stack>
       ) : null}
 
-      {notice ? <Text color="color.text.success">{notice}</Text> : null}
+      <Notice text={notice} />
       <ErrorBox error={error} />
 
       <ButtonGroup>

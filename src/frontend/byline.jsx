@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Heading, Inline, Link, Lozenge, Spinner, Stack, Text } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { ErrorBox, quietCardStyle, StewardButton, useRovo } from './shared.jsx';
+import { Guide } from './guide.jsx';
 
 /** Confluence byline: which work is built on this page, and on which version. */
 function App() {
@@ -24,7 +25,8 @@ function App() {
   const stale = items.filter((item) => item.openChanges > 0);
 
   return (
-    <Stack space="space.150">
+    <Stack space="space.200">
+      <Guide />
       <Heading size="xsmall">
         {items.length ? `Built on by ${items.length} work item${items.length > 1 ? 's' : ''}` : 'No work is pinned to this page yet'}
       </Heading>
@@ -59,7 +61,7 @@ function App() {
               <Link href={`/browse/${row.issueKey}`} openNewTab>
                 {row.issueKey}
               </Link>
-              <Text size="small">{`🤖 ${row.agent} read ${row.section || 'a section'} at ${row.readVersion || '?'}, now ${row.currentVersion || '?'}`}</Text>
+              <Text size="small">{`Agent ${row.agent} read ${row.section || 'a section'} at ${row.readVersion || '?'}, now ${row.currentVersion || '?'}`}</Text>
               {row.done ? <Lozenge appearance="removed">Done</Lozenge> : null}
             </Inline>
           ))}
