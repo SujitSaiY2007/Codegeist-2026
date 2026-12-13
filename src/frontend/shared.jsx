@@ -1,20 +1,59 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Button, Inline, Lozenge, Text, xcss } from '@forge/react';
+import { Box, Button, Inline, Lozenge, Stack, Text, xcss } from '@forge/react';
 import { rovo } from '@forge/bridge';
 
+/*
+ * One look for every Specmoor surface, from Atlassian Design System tokens
+ * only: cards are bordered surfaces with the 8px radius, quiet boxes are
+ * neutral fills, and spacing stays on the 8px scale (space.100 to space.300).
+ */
 export const cardStyle = xcss({
-  padding: 'space.150',
+  padding: 'space.200',
+  backgroundColor: 'elevation.surface',
   borderColor: 'color.border',
   borderWidth: 'border.width',
   borderStyle: 'solid',
-  borderRadius: 'border.radius',
+  borderRadius: 'radius.large',
 });
 
 export const quietCardStyle = xcss({
-  padding: 'space.100',
+  padding: 'space.150',
   backgroundColor: 'color.background.neutral.subtle',
-  borderRadius: 'border.radius',
+  borderRadius: 'radius.large',
 });
+
+const noticeStyle = xcss({
+  paddingBlock: 'space.100',
+  paddingInline: 'space.150',
+  backgroundColor: 'color.background.success',
+  borderRadius: 'radius.large',
+});
+
+/** A short confirmation after an action, the same on every surface. */
+export function Notice({ text }) {
+  if (!text) return null;
+  return (
+    <Box xcss={noticeStyle}>
+      <Text>{text}</Text>
+    </Box>
+  );
+}
+
+const TONE = { good: 'success', bad: 'removed', warn: 'moved', info: 'new' };
+
+/** Result lines from the demo and the guide: a status lozenge, then one sentence. */
+export function ResultLines({ lines }) {
+  return (
+    <Stack space="space.075">
+      {lines.map((line, i) => (
+        <Inline key={`l-${i}`} space="space.100" alignBlock="baseline">
+          {line.badge ? <Lozenge appearance={TONE[line.tone] || 'default'}>{line.badge}</Lozenge> : null}
+          <Text size="small">{line.text}</Text>
+        </Inline>
+      ))}
+    </Stack>
+  );
+}
 
 export function formatWhen(ms) {
   if (!ms) return '';
@@ -42,7 +81,7 @@ export function Diff({ ops }) {
       .forEach((word, i) => words.push({ op: entry.op, word, key: `${index}-${i}` }));
   });
   return (
-    <Inline space="space.050" rowSpace="space.025" shouldWrap>
+    <Inline space="space.050" rowSpace="space.025" alignBlock="baseline" shouldWrap>
       {words.map(({ op, word, key }) =>
         op === 'del' ? (
           <Text key={key} as="strike" color="color.text.danger">
@@ -111,7 +150,7 @@ export function useRovo() {
  * Opens Rovo chat with the Specmoor Steward and a ready prompt. If the
  * product cannot open Rovo from here, onFallback gets the words to type.
  */
-export function StewardButton({ prompt, children, appearance = 'default', isDisabled = false, onFallback }) {
+export function StewardButton({ prompt, children, appearance = 'default', isDisabled = false, shouldFitContainer = false, onFallback }) {
   const open = async () => {
     try {
       await rovo.open({ ...STEWARD, prompt });
@@ -120,7 +159,7 @@ export function StewardButton({ prompt, children, appearance = 'default', isDisa
     }
   };
   return (
-    <Button appearance={appearance} isDisabled={isDisabled} onClick={open}>
+    <Button appearance={appearance} isDisabled={isDisabled} shouldFitContainer={shouldFitContainer} onClick={open}>
       {children}
     </Button>
   );

@@ -82,28 +82,30 @@ After changing scopes or modules, run `forge deploy` then `forge install --demo-
 
 Install Specmoor on Jira and on Confluence from the installation link, then open any company-managed Jira project and select **Apps → Specmoor Ship check**.
 
-**Fastest: one click, about a minute.** Select **Play the demo**. On a fresh sample it plays the whole story and shows what each step really returned: a coding agent reads the spec and records what its code relies on, the product manager changes the refund window from 30 to 14 days, Specmoor flags exactly the work built on it (with the word diff, the broken sentence, Done readiness and the email result), explains what to redo, a developer resolves it, the agent catches up and `verify-lock` says current, a cosmetic edit changes nothing, the blocked item is refused or flagged at Done while the ready one moves, and the event log and evaluation numbers close it. Then select **Open** to see the result on the work item itself, or **Ask the Steward about it** where Rovo is on.
+**Fastest: one click, about a minute.** Select **Play the demo**. On a fresh sample it plays the whole story and shows what each step really returned: a coding agent reads the spec and records what its code relies on, the product manager changes the refund window from 30 to 14 days, Specmoor flags exactly the work built on it (with the word diff, the broken sentence, Done readiness and the email result), explains what to redo, a developer resolves it, the agent catches up and `verify-lock` says current, a cosmetic edit changes nothing, the blocked item is refused or flagged at Done while the ready one moves, and the event log and evaluation numbers close it. Then select **Open** to see the result on the work item itself, or **Ask the Steward** where Rovo is on.
 
-**Step by step, about ten minutes.** The **Step by step** bar below the demo shows the next step with its button, ticks each step off from the sample's own event log, and expands under **All steps**. The list below is the same path.
+**Step by step with the guide, about ten minutes.** The **Guide** card docked on the right of Ship check shows one step at a time: what to do, where, and the button that does it. When the step is on another page, the button takes you there (**Go to PAY-14**), and the same guide sits in the work item's Specmoor panel and right-hand sidebar and in the spec page's byline in Confluence. It checks the sample's event log every few seconds, so it moves on by itself when a step is done, including steps done in Rovo or over MCP.
 
-1. **Create the sample.** Select **Create sample**. It makes a "Checkout spec" page in your first Confluence space and three work items: one built on the whole spec, one only on its *Refunds* section, one only on *Receipts*. The first two start at once, so their context is locked.
-2. **A coding agent reads the spec.** Open the *Refunds* item (the Tour links it). The **Specmoor** panel says **Done readiness: Blocked (no agent receipt)**. Under **Next step**, select **Ask the Steward to read it as the coding agent**: Rovo opens with the **Specmoor Steward**, which pulls the context pack as agent Rovo and records the sentence its work relies on. Select **Refresh**: Done readiness reads **Ready**, and **What the code relies on** lists that sentence.
-3. **The spec changes.** On Ship check, select **Change the sample spec** (refund window 30 → 14 days). The two items built on *Refunds* turn amber and the *Receipts* item does not. **What the code relies on** shows the sentence that broke, 30 → 14. **Built on an old spec** lists Rovo's work, the spec page byline in Confluence lists it too, and Jira emails the assignee and watchers (if the site has outgoing mail on).
-4. **Ask the Steward why it matters.** In the panel, select **Ask the Steward what changed**. It names the section, both versions, the exact words that changed, who built on the old version and what to redo. Ask it to post that as a comment if you like.
-5. **Resolve.** Select **Resolve**, choose **Code updated** and add a note. The lock rebases, but Done stays **Blocked**: Rovo's receipt is still for the old version.
-6. **The agent catches up.** Select **Ask the Steward for the delta** (only the changed section, with a word diff), then **Then verify the lock**. The verdict is *current* and Done readiness reads **Ready**.
-7. **The contrast.** On Ship check, select **Make a cosmetic edit** (refund → Refund). It shows as cosmetic, Done readiness does not move, and no email goes out.
-8. **Done.** Move the item to Done. Optional: to have Jira refuse a blocked move, add the **Specmoor - context reviewed** validator to the Done transition (Ship check, **Have Jira enforce Done**). Without it, a move past a Blocked gate is recorded in the event log and flagged red on Ship check and in the sidebar.
-9. **The proof.** In the panel, open **Event log** (the hash chain is verified) and **specmoor.lock.json**. On Ship check, select **Run evaluation**: 12 of 12 edits, 14 of 14 receipt-matches-lock scenarios, 12 of 12 reverse lookups, 8 of 8 assumption checks.
+1. **Create the sample.** On Ship check, select **Create sample**. It makes a "Checkout spec" page in your first Confluence space and three work items: one built on the whole spec, one only on its *Refunds* section, one only on *Receipts*. The first two start at once, so their context is locked.
+2. **A coding agent reads the spec.** Select **Go to** the *Refunds* item. The panel says **Done readiness: Blocked (no agent receipt)**. Select **Ask the Steward to read it**: Rovo opens with the **Specmoor Steward**, which pulls the context pack as agent Rovo and records the sentences its work relies on. Done readiness turns **Ready** and **What the code relies on** lists the sentences.
+3. **The spec changes.** Select **Change the spec** (refund window 30 → 14 days), or edit the page in Confluence yourself. The two items built on *Refunds* turn amber and the *Receipts* item does not. **What the code relies on** shows the sentence that broke, **Built on an old spec** on Ship check and the page byline list the agent's work, and Jira emails the assignee and watchers (if the site has outgoing mail on).
+4. **See what changed.** Select **Ask the Steward** (or **Show what changed**): the section, both versions, the exact words, who built on the old version and what to redo.
+5. **Resolve.** In the panel, select **Resolve** under the change, choose **Code updated** and add a note. The lock rebases, but Done stays **Blocked**: the agent's receipt is still for the old version.
+6. **The agent catches up.** Select **Ask the Steward to catch up**: it pulls only the changed section, with a word diff, then `verify-lock` says *current* and Done readiness reads **Ready**.
+7. **The contrast.** Select **Make a cosmetic edit** (refund → Refund). It shows as cosmetic, Done readiness does not move, and no email goes out.
+8. **Done.** Select **Move to Done** (or use Jira's status button). Optional: to have Jira refuse a blocked move, add the **Specmoor - context reviewed** validator to the Done transition (Ship check, **Have Jira enforce Done**). Without it, a move past a Blocked gate is recorded in the event log and flagged red on Ship check and in the sidebar.
+9. **The proof.** Select **Check the proof**: the hash chain of the item's event log is verified and the evaluation set runs (12 of 12 edits, 14 of 14 receipt-matches-lock scenarios, 12 of 12 reverse lookups, 8 of 8 assumption checks). The panel's **Event log** and **specmoor.lock.json** show the same record.
 
-**No Rovo on your site?** Free Jira sites do not include Rovo. On the sample work items the panel then offers **Run the sample agent** instead: it calls the same code as the `get-context-pack`, `get-context-delta` and `verify-lock` MCP tools, and its receipts are labelled *Sample agent*, so steps 2 and 6 work the same. It only works on the sample's work items. A real coding agent can do the same over MCP (below).
+The guide and the demo exist only for the sample: real work items and pages never show them, and `forge variables set SPECMOOR_GUIDE off` hides both everywhere.
+
+**No Rovo on your site?** Free Jira sites do not include Rovo. On the sample work items the guide then offers **Run the sample agent** instead: it calls the same code as the `get-context-pack`, `get-context-delta` and `verify-lock` MCP tools, and its receipts are labelled *Sample agent*, so steps 2 and 6 work the same. It only works on the sample's work items. A real coding agent can do the same over MCP (below).
 
 ### Where each feature is
 
-| Feature | Where to see it | Tour step |
+| Feature | Where to see it | Guide step |
 |---|---|---|
 | Receipt matches lock (the Done gate) | Panel: Done readiness and Receipt matches lock; sidebar lozenge on every work item | 2, 5, 6 |
-| Specmoor Steward (Rovo agent) | Panel: Next step buttons; Ship check; Confluence byline; or pick it in Rovo | 2, 4, 6 |
+| Specmoor Steward (Rovo agent) | Guide buttons; panel Next step on real work; the demo; Confluence byline; or pick it in Rovo | 2, 4, 6 |
 | Lock and specmoor.lock.json | Panel: Built on, specmoor.lock.json | 1, 9 |
 | Detect and classify changes | Panel: word diff and markers; Ship check releases | 3, 7 |
 | Built on an old spec | Ship check table; spec page byline in Confluence | 3 |
@@ -111,8 +113,8 @@ Install Specmoor on Jira and on Confluence from the installation link, then open
 | Resolve and rebase | Panel: Resolve | 5 |
 | verify-lock and get-context-delta | Steward, sample agent, or MCP | 6 |
 | Done enforcement | Optional validator; Done while blocked flag on Ship check and in the sidebar | 8 |
-| Hash-chained event log | Panel: Event log | 9 |
-| Evaluation set | Ship check: Run evaluation | 9 |
+| Hash-chained event log | Guide: Check the proof; panel: Event log | 9 |
+| Evaluation set | Guide: Check the proof; Ship check: Run evaluation | 9 |
 | What the code relies on (assumption check) | Panel card under Receipt matches lock; Steward and verify-lock name what broke | 2, 3 |
 | MCP server (7 tools) | Claude Code, Cursor or MCP Inspector (below) | 2, 6 |
 
@@ -121,7 +123,8 @@ Install Specmoor on Jira and on Confluence from the installation link, then open
 | What you see | Why, and what to do |
 |---|---|
 | Ship check shows a Jira 404 right after installing | Jira is still registering the page. Wait a minute and reload. |
-| No Steward buttons | The site has no Rovo. Use **Run the sample agent**, or MCP. |
+| No Steward buttons | The site has no Rovo. The guide offers **Run the sample agent**; real agents use MCP. |
+| No guide on a work item | The guide shows only on the sample's work items and spec page, and not when `SPECMOOR_GUIDE` is off. |
 | A Steward button does nothing | Open Rovo, choose **Specmoor Steward** and type the prompt shown under the buttons. |
 | Create sample says there is no Confluence space | Create any space in Confluence, then select Create sample again. |
 | Email alerts: Off on this site | Outgoing mail is off in the site's Jira settings. Everything else works. |

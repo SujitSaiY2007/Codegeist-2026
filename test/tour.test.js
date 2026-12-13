@@ -46,11 +46,12 @@ test('the full loop ticks every tracked step', () => {
     ev('DRIFT_RESOLVED', 5, { outcome: 'code-updated' }),
     ev('LOCK_VERIFIED', 6, { verdict: 'current' }),
     ev('DRIFT_DETECTED', 7, { severity: 'cosmetic' }),
+    ev('PROOF_CHECKED', 8, { valid: true }),
   ];
   const state = tourState({ hasSample: true, events, lockStates: ['active', 'closed'] });
   assert.deepEqual(
     { ...state, attested: undefined },
-    { sample: true, agentRead: true, specChanged: true, explained: true, caughtUp: true, resolved: true, cosmetic: true, done: true, attested: undefined },
+    { sample: true, agentRead: true, specChanged: true, explained: true, caughtUp: true, resolved: true, cosmetic: true, done: true, proof: true, attested: undefined },
   );
   assert.equal(nextStep(state), null);
 });

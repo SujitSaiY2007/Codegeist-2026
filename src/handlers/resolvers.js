@@ -9,13 +9,17 @@ import { GUARDRAIL } from '../lib/guardrail.js';
 import { findImpactedWork, getContextDelta, getContextPack, getContextStatus, markRead } from '../services/receipts.js';
 import { getShipCheck } from '../services/shipcheck.js';
 import { createSample, SAMPLE_TITLE, simulateCosmeticChange, simulateSpecChange } from '../services/sample.js';
-import { issueAccess } from '../services/atlassian.js';
+import { getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
 import { attestNoAgent, staleAgentWorkForPage, staleAgentWorkForProject, verifyLock } from '../services/gate.js';
-import { nextStep, tourState } from '../lib/tour.js';
 import { SAMPLE_AGENT } from '../lib/nextstep.js';
 import { checkAssumptions, firstSentences, recordAssumptions, visibleTo } from '../services/assumptions.js';
 import { runAssumptionEvaluation } from '../lib/assumptions.js';
 import { runDemoStep } from '../services/demo.js';
+import { guideData, guideEnabled, sampleProjectForPage } from '../services/guide.js';
+import { moveToDone } from '../services/sample.js';
+import { noteExplained } from '../services/explained.js';
+import { narrate } from '../lib/demo.js';
+import { recordEvents } from '../services/ledger.js';
 
 /**
  * Resolvers for the UI Kit surfaces. The work item, project and page always
@@ -32,9 +36,21 @@ function issueKeyOf(req) {
 }
 
 function projectKeyOf(req) {
-  const key = req.context?.extension?.project?.key;
+  // On a work item, the project is the key's prefix when Jira does not send it.
+  const key = req.context?.extension?.project?.key || String(req.context?.extension?.issue?.key || '').split('-')[0];
   if (!key) throw new Error('Open Specmoor from a project.');
   return key;
+}
+
+/** Sample-only actions refuse real work items. */
+async function sampleIssueOf(req) {
+  const issueKey = issueKeyOf(req);
+  if (!(await repo.pinsPageTitled(issueKey, SAMPLE_TITLE))) throw new Error('This only works on the sample work items.');
+  return issueKey;
+}
+
+function assertGuide() {
+  if (!guideEnabled()) throw new Error('The guide and demo are turned off for this environment (SPECMOOR_GUIDE).');
 }
 
 function pageIdOf(req) {
@@ -110,6 +126,13 @@ resolver.define('sampleAgent', async (req) => {
   const accountId = req.context.accountId;
   const step = req.payload?.step;
   let message;
+  if (step === 'catchup') {
+    const d = await getContextDelta({ issueKey, readerName: SAMPLE_AGENT, readerKind: 'agent', accountId });
+    if (d.changed?.length) await recordAssumptions({ issueKey, readerName: SAMPLE_AGENT, text: await firstSentences(issueKey), accountId });
+    const v = await verifyLock({ issueKey, agentName: SAMPLE_AGENT, accountId });
+    message = `Sample agent pulled the delta (${d.changed?.length || 0} changed section(s)), then verify-lock said ${v.verdict}.`;
+    return { message, panel: await panel(issueKey) };
+  }
   if (step === 'pack') {
     const r = await getContextPack({ issueKey, readerName: SAMPLE_AGENT, readerKind: 'agent', accountId });
     const a = await recordAssumptions({ issueKey, readerName: SAMPLE_AGENT, text: await firstSentences(issueKey), accountId });
@@ -192,32 +215,76 @@ resolver.define('createSample', async (req) => {
   return createSample({ projectKey, spaceKey: req.payload?.spaceKey || null, accountId: req.context.accountId });
 });
 
-resolver.define('getTour', async (req) => {
-  const projectKey = projectKeyOf(req);
-  const sample = await repo.findSamplePage(projectKey, SAMPLE_TITLE);
-  if (!sample) {
-    const state = tourState({ hasSample: false });
-    return { state, next: nextStep(state), items: [] };
+/**
+ * The judge guide for whatever surface asks: Ship check, a sample work item
+ * or the sample spec page. Real work items and pages get { enabled: false }.
+ */
+resolver.define('getGuide', async (req) => {
+  if (!guideEnabled()) return { enabled: false, reason: 'off' };
+  const ext = req.context?.extension || {};
+  if (ext.issue?.key) {
+    if (!(await repo.pinsPageTitled(ext.issue.key, SAMPLE_TITLE))) return { enabled: false };
+    return { enabled: true, place: { kind: 'issue', issueKey: ext.issue.key }, projectKey: projectKeyOf(req), ...(await guideData(projectKeyOf(req))) };
   }
-  const pinned = await repo.getIssuesPinningSource('page', sample.source_id);
-  const keys = pinned.map((row) => row.issue_key);
-  const events = await repo.getEventsForIssues(keys, ['CONTEXT_PACK_ISSUED', 'DRIFT_DETECTED', 'DRIFT_RESOLVED', 'LOCK_VERIFIED', 'NO_AGENT_ATTESTED', 'CHANGE_EXPLAINED']);
-  const state = tourState({ hasSample: true, events, lockStates: pinned.map((row) => row.state) });
-  // The item built only on the Refunds section is the one the testing steps follow.
-  const byFewest = [...pinned].sort((a, b) => Number(a.sections) - Number(b.sections));
-  const refund = pinned.find((row) => /refund window/i.test(row.summary || '')) || byFewest[0] || null;
+  if (ext.content?.id) {
+    const projectKey = await sampleProjectForPage(ext.content.id);
+    if (!projectKey) return { enabled: false };
+    const siteUrl = (await getSiteBaseUrl().catch(() => '')).replace(/\/$/, '');
+    return { enabled: true, place: { kind: 'page', pageId: String(ext.content.id) }, projectKey, siteUrl, ...(await guideData(projectKey)) };
+  }
+  return { enabled: true, place: { kind: 'project' }, projectKey: projectKeyOf(req), ...(await guideData(projectKeyOf(req))) };
+});
+
+/** Guide step 4 without Rovo: the same explanation the Steward gives, logged as CHANGE_EXPLAINED. */
+resolver.define('explainChange', async (req) => {
+  assertGuide();
+  const issueKey = await sampleIssueOf(req);
+  const status = await getContextStatus(issueKey, { withText: true });
+  await noteExplained(issueKey, status.openChanges, { accountId: req.context.accountId, actorName: 'Specmoor guide' });
+  const change = status.openChanges.find((c) => c.severity === 'material') || status.openChanges[0];
+  return narrate.explain({ key: issueKey, change });
+});
+
+/** Guide step 8: moves the sample item to Done as the person who clicked. */
+resolver.define('moveToDone', async (req) => {
+  assertGuide();
+  const issueKey = await sampleIssueOf(req);
+  const result = await moveToDone(issueKey);
   return {
-    state,
-    next: nextStep(state),
-    pageId: String(sample.source_id),
-    pageTitle: sample.source_title,
-    focus: refund ? refund.issue_key : null,
-    items: pinned.map((row) => ({ key: row.issue_key, summary: row.summary, state: row.state, openChanges: Number(row.open_drift || 0) })),
+    ...result,
+    message: result.moved ? `${issueKey} moved to ${result.status}.` : result.refused ? `Jira refused the move: ${result.message}` : result.message,
   };
 });
 
+/** Guide step 9: verifies the focus item's hash chain and runs the evaluation set. */
+resolver.define('checkProof', async (req) => {
+  assertGuide();
+  const ext = req.context?.extension || {};
+  const focus = ext.issue?.key ? await sampleIssueOf(req) : (await guideData(projectKeyOf(req))).focus;
+  if (!focus) throw new Error('Create the sample first.');
+  const chain = await verifyLog(focus);
+  const edits = runEvaluation();
+  const receipts = runReceiptEvaluation();
+  const assumptions = runAssumptionEvaluation();
+  await recordEvents(focus, [{ type: 'PROOF_CHECKED', actorKind: 'human', accountId: req.context.accountId, at: Date.now(), data: { valid: chain.valid, events: chain.events } }]);
+  return narrate.proof({
+    key: focus,
+    chain,
+    evaluation: {
+      passed: edits.passed,
+      edits: edits.edits,
+      scenariosPassed: receipts.scenariosPassed,
+      scenarios: receipts.scenarios,
+      reversePassed: receipts.reversePassed,
+      reverseEdits: receipts.reverseEdits,
+      assumptionsPassed: assumptions.passed,
+      assumptionCases: assumptions.cases,
+    },
+  });
+});
+
 /** One step of the one-click demo; the steps run in order from Ship check. */
-resolver.define('demoStep', async (req) => runDemoStep({ projectKey: projectKeyOf(req), step: String(req.payload?.step || ''), accountId: req.context.accountId }));
+resolver.define('demoStep', async (req) => assertGuide() || runDemoStep({ projectKey: projectKeyOf(req), step: String(req.payload?.step || ''), accountId: req.context.accountId }));
 
 resolver.define('simulateCosmetic', async (req) => {
   const projectKey = projectKeyOf(req);
