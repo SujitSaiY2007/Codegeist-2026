@@ -9,6 +9,7 @@ import { noteExplained } from './explained.js';
 import { emailEnabled } from '../lib/notify.js';
 import { SAMPLE_AGENT } from '../lib/nextstep.js';
 import { DEMO_STEPS, narrate } from '../lib/demo.js';
+import { closeLock } from '../handlers/events.js';
 import { runEvaluation } from '../lib/evalset.js';
 import { runReceiptEvaluation } from '../lib/receipteval.js';
 import { runAssumptionEvaluation } from '../lib/assumptions.js';
@@ -130,7 +131,9 @@ export async function runDemoStep({ projectKey, step, accountId = null }) {
     const blockedKey = others.find(Boolean) || null;
     let blocked = null;
     if (blockedKey && !(await readiness(blockedKey)).ready) blocked = { key: blockedKey, ...(await moveToDone(blockedKey)) };
+    if (blocked?.moved) await closeLock(blockedKey, accountId);
     const ready = (await readiness(focus)).ready ? { key: focus, ...(await moveToDone(focus)) } : { key: focus, moved: false, message: 'Not moved: Done readiness is not Ready.' };
+    if (ready.moved) await closeLock(focus, accountId);
     return done(narrate.done({ blocked, ready }), focus);
   }
 

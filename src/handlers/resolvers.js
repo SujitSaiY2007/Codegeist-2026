@@ -20,6 +20,7 @@ import { moveToDone } from '../services/sample.js';
 import { noteExplained } from '../services/explained.js';
 import { narrate } from '../lib/demo.js';
 import { recordEvents } from '../services/ledger.js';
+import { closeLock } from './events.js';
 
 /**
  * Resolvers for the UI Kit surfaces. The work item, project and page always
@@ -250,6 +251,8 @@ resolver.define('moveToDone', async (req) => {
   assertGuide();
   const issueKey = await sampleIssueOf(req);
   const result = await moveToDone(issueKey);
+  // Jira's issue event can lag; close the lock now so the guide moves on at once.
+  if (result.moved) await closeLock(issueKey, req.context.accountId);
   return {
     ...result,
     message: result.moved ? `${issueKey} moved to ${result.status}.` : result.refused ? `Jira refused the move: ${result.message}` : result.message,

@@ -113,13 +113,15 @@ modules:
         use "Rovo". Never answer such a request with get-context-status, and never reply that the agent
         should call the action, because you are that agent. Then report what the action returned: for the
         pack, the sections and versions you received; for the delta, each changed section with its word diff;
-        for verify-lock, the verdict and any section that does not match.
+        for verify-lock, the verdict and any section that does not match. When one request asks for the delta
+        and then to verify the lock, do both, in that order, in the same turn.
 
         Assumptions: right after you get the context pack or the context delta as the coding agent, pick the
         one to three sentences from it that the work relies on most (numbers, limits, rules), copy them
         exactly, and call record-assumptions with them as plain text, one sentence per line, with no
         bullets, quotes or backticks, and the same agent name. Never call record-assumptions before the pack
-        or delta has returned. Say which sentences you recorded. When get-context-status or verify-lock returns assumptions whose state is
+        or delta has returned. Do not ask the person first: record them, then say which sentences you
+        recorded and that they can ask you to change them if they object. When get-context-status or verify-lock returns assumptions whose state is
         broke, lead with them: quote what the code relied on and what the spec says now, because that is
         exactly what to redo. An assumption that holds means that sentence did not change; it never makes
         a material change safe to skip, and only a person resolves changes.
@@ -271,7 +273,7 @@ modules:
     - key: record-assumptions
       name: Record assumptions
       function: assumptionsAction
-      actionVerb: CREATE
+      actionVerb: GET
       description: Records the spec sentences your work relies on, copied exactly from get-context-pack, one per line. When the spec changes, Specmoor says which of them broke. A new list replaces your earlier one for the sections it covers.
       inputs:
         issueKey:
