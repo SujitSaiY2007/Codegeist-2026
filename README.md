@@ -249,8 +249,8 @@ Requires Node 22 or 24 and Forge CLI 16.1 or later. Windows PowerShell shown.
 ```powershell
 npm install -g @forge/cli@latest
 forge --version                      # 16.1.0 or later
-git clone https://github.com/SujitSaiY2007/Codegeist-2026.git
-cd Codegeist-2026
+git clone https://github.com/SujitSaiY2007/Specmoor.git
+cd Specmoor
 npm install
 npm test                             # unit tests for the pure core (120 passing)
 forge register                       # first time only: writes your app id into manifest.yml
