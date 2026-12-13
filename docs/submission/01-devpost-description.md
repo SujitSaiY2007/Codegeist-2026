@@ -1,7 +1,7 @@
 # Devpost project description (paste into the Devpost story fields)
 
 **Project name:** Specmoor
-**Tagline (under 60 chars):** Done means built on the spec as it stands.
+**Tagline (under 60 chars):** Done means built on today's spec.
 **Category:** Software Teams. **Bonus pick:** Atlassian MCP (`rovo:mcp`). Fallback: Best Agents. Decide by 18 Dec, see `05-michael-checklist.md`.
 
 ---
