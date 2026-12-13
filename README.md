@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/specmoor-logo.png" alt="Specmoor" width="560"></p>
+
 # Specmoor
 
 **Done means the code was built against the spec as it stands.** Specmoor locks a Jira work item to the exact version and SHA-256 of every spec section it depends on, keeps a receipt of which version each coding agent read, and lets the item reach Done only when the agent's latest receipt matches the current lock, or a person has resolved each difference.
