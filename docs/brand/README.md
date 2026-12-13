@@ -1,9 +1,15 @@
 # Specmoor brand files
 
-| File | Use |
-|---|---|
-| `specmoor-logo.png` (1920x1080) | README header, Devpost gallery image, video title card |
-| `specmoor-mark.png` (512x512) | Emblem only: Forge developer console app avatar, YouTube channel or video thumbnail corner |
-| `devpost-thumbnail-3x2.png` (1500x1000) | Devpost project thumbnail (3:2) |
+Tagline (chosen by Michael, 13 Dec): **Done means built on today's spec.**
 
-The logo is the team's own artwork. The in-product icon (`static/assets/icon.svg`) is a separate vector file because Forge UI modules take an SVG; upload `specmoor-mark.png` as the app avatar in the developer console instead.
+| File | Size | Use |
+|---|---|---|
+| `specmoor-logo.png` | 1920x1080 | README header, Devpost gallery image, video title card |
+| `specmoor-mark.png` | 512x512 | Emblem only: developer console app avatar |
+| `devpost-thumbnail-3x2.png` | 1500x1000 | Devpost project thumbnail (3:2, PNG, under 5 MB) and first gallery image |
+| `youtube-thumbnail-16x9.png` | 1280x720 | YouTube video thumbnail |
+| `github-social-preview-2x1.png` | 1280x640 | GitHub repo Settings, Social preview |
+
+In-product icon: `static/assets/icon.svg` (vector redraw of the emblem) is used by every Forge module and the Specmoor Steward Rovo agent through `manifest.yml`. It takes effect after `forge deploy`.
+
+Upload by hand: the app avatar in the developer console (Settings, App details, avatar) with `specmoor-mark.png`.

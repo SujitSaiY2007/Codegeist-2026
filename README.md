@@ -2,6 +2,8 @@
 
 # Specmoor
 
+**Done means built on today's spec.**
+
 **Done means the code was built against the spec as it stands.** Specmoor locks a Jira work item to the exact version and SHA-256 of every spec section it depends on, keeps a receipt of which version each coding agent read, and lets the item reach Done only when the agent's latest receipt matches the current lock, or a person has resolved each difference.
 
 > PAY-142 was built against version 3 of the checkout spec. The spec is on version 5. The coding agent that wrote half the code read version 3. Specmoor keeps PAY-142 out of Done, names the section and both versions, and lists every other piece of agent work built on the old spec.
