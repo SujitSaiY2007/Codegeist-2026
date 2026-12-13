@@ -8,15 +8,15 @@
  */
 
 export const DEMO_STEPS = [
-  { id: 'create', who: 'Setup', title: 'A spec and the work built on it' },
-  { id: 'agent', who: 'Coding agent', title: 'Reads the spec before writing code' },
-  { id: 'change', who: 'Product manager', title: 'Changes the spec: refund window 30 to 14 days' },
-  { id: 'explain', who: 'Specmoor', title: 'Explains what changed and what to redo' },
-  { id: 'resolve', who: 'Developer', title: 'Resolves the change' },
-  { id: 'catchup', who: 'Coding agent', title: 'Catches up on only what changed' },
-  { id: 'cosmetic', who: 'Product manager', title: 'Makes a cosmetic edit, for contrast' },
-  { id: 'done', who: 'Developer', title: 'Moves the work to Done' },
-  { id: 'proof', who: 'Specmoor', title: 'Shows the proof' },
+  { id: 'create', who: 'Setup', title: 'A spec and the work built on it', now: 'Creating a checkout spec page in Confluence and three Jira work items that depend on different parts of it.' },
+  { id: 'agent', who: 'Coding agent', title: 'Reads the spec before writing code', now: 'A coding agent pulls the spec through Specmoor. Each section it reads gets a receipt, and it notes the sentences its code relies on.' },
+  { id: 'change', who: 'Product manager', title: 'Changes the spec: refund window 30 to 14 days', now: 'The product manager edits the spec. Watch Specmoor flag only the work built on that section and block Done.' },
+  { id: 'explain', who: 'Specmoor', title: 'Explains what changed and what to redo', now: 'Specmoor explains the change: the exact words, who built on the old version, and what to redo.' },
+  { id: 'resolve', who: 'Developer', title: 'Resolves the change', now: 'A developer resolves it as Code updated. Done stays blocked until the agent itself reads the new version.' },
+  { id: 'catchup', who: 'Coding agent', title: 'Catches up on only what changed', now: 'The agent pulls only what changed, then verify-lock checks its receipts against the current lock.' },
+  { id: 'cosmetic', who: 'Product manager', title: 'Makes a cosmetic edit, for contrast', now: 'A capital letter changes. Cosmetic edits never block and never email.' },
+  { id: 'done', who: 'Developer', title: 'Moves the work to Done', now: 'Moving both items to Done: the blocked one is refused or flagged, the ready one goes through.' },
+  { id: 'proof', who: 'Specmoor', title: 'Shows the proof', now: 'Verifying the hash-chained event log and running the published evaluation set.' },
 ];
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;

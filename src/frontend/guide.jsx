@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, Heading, Inline, Lozenge, ProgressBar, Spinner, Stack, Text, xcss } from '@forge/react';
 import { invoke, router } from '@forge/bridge';
 import { guideFor } from '../lib/guide.js';
-import { Diff, ResultLines, StewardButton, useRovo } from './shared.jsx';
+import { Diff, ResultLines, Spotlight, StewardButton, useRovo } from './shared.jsx';
 
 /**
  * The Specmoor guide: a docked card that shows one step at a time on every
@@ -43,6 +43,7 @@ export function Guide({ onAdvance, onHide, onData }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [showAll, setShowAll] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const lastKey = useRef(null);
   const busyRef = useRef(false);
 
@@ -55,6 +56,7 @@ export function Guide({ onAdvance, onHide, onData }) {
       if (lastKey.current && key !== lastKey.current) {
         // The step changed, here or elsewhere (Rovo, MCP, another tab): let the page catch up.
         setResult(null);
+        setWaiting(false);
         if (onAdvance) onAdvance();
       }
       lastKey.current = key;
@@ -112,9 +114,9 @@ export function Guide({ onAdvance, onHide, onData }) {
       <Stack space="space.150">
         <Inline spread="space-between" alignBlock="center">
           <Inline space="space.100" alignBlock="center">
-            <Lozenge appearance="new">Guide</Lozenge>
+            <Lozenge appearance="new" isBold>Demo guide</Lozenge>
             <Text size="small" color="color.text.subtle">
-              {guide.complete ? `All ${guide.total} steps done` : `Step ${guide.index} of ${guide.total}`}
+              {guide.complete ? `All ${guide.total} steps done` : `Step ${guide.index} of ${guide.total} · sample data`}
             </Text>
           </Inline>
           {onHide ? (
@@ -134,16 +136,11 @@ export function Guide({ onAdvance, onHide, onData }) {
           </Stack>
         ) : (
           <Stack space="space.100">
-            <Heading size="small">{guide.title}</Heading>
-            <Inline space="space.075" alignBlock="center">
-              <Text size="small" color="color.text.subtlest">Where</Text>
-              <Lozenge appearance={guide.here ? 'success' : 'default'}>{guide.here ? 'Here' : guide.whereLabel}</Lozenge>
-            </Inline>
-            <Text>{guide.text}</Text>
+            <Spotlight label={guide.here ? 'Do this now' : `Next: ${guide.whereLabel}`} title={guide.title} text={guide.text} />
             <Stack space="space.075">
               {guide.actions.map((action) =>
                 action.kind === 'steward' ? (
-                  <StewardButton key={action.label} prompt={action.prompt} appearance={action.primary ? 'primary' : 'default'} isDisabled={busy} shouldFitContainer onFallback={setError}>
+                  <StewardButton key={action.label} prompt={action.prompt} appearance={action.primary ? 'primary' : 'default'} isDisabled={busy} shouldFitContainer onFallback={setError} onOpened={() => setWaiting(true)}>
                     {action.label}
                   </StewardButton>
                 ) : (
@@ -154,6 +151,13 @@ export function Guide({ onAdvance, onHide, onData }) {
               )}
             </Stack>
             {busy ? <Spinner size="small" label="Working" /> : null}
+            {waiting ? (
+              <Spotlight
+                busy
+                label="Waiting for the Steward"
+                text="The Specmoor Steward is working in the Rovo panel. Let it finish its answer there; this guide moves on by itself as soon as the step is recorded. Nothing after a minute? Use the other button here instead."
+              />
+            ) : null}
           </Stack>
         )}
 

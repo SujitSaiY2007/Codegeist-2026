@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Button, Inline, Lozenge, Stack, Text, xcss } from '@forge/react';
+import { Box, Button, Inline, Lozenge, Spinner, Stack, Text, xcss } from '@forge/react';
 import { rovo } from '@forge/bridge';
 
 /*
@@ -28,6 +28,41 @@ const noticeStyle = xcss({
   backgroundColor: 'color.background.success',
   borderRadius: 'radius.large',
 });
+
+const spotlightStyle = xcss({
+  padding: 'space.150',
+  backgroundColor: 'color.background.discovery',
+  borderColor: 'color.border.discovery',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'radius.large',
+});
+
+const spotlightDoneStyle = xcss({
+  padding: 'space.150',
+  backgroundColor: 'color.background.success',
+  borderRadius: 'radius.large',
+});
+
+/**
+ * The highlight for "what is happening now" in the demo and the guide: a
+ * purple (discovery) box, the colour Atlassian uses for onboarding and
+ * spotlights, or green once it is done.
+ */
+export function Spotlight({ label, title, text, busy = false, done = false }) {
+  return (
+    <Box xcss={done ? spotlightDoneStyle : spotlightStyle}>
+      <Stack space="space.075">
+        <Inline space="space.100" alignBlock="center">
+          <Lozenge appearance={done ? 'success' : 'new'} isBold>{label}</Lozenge>
+          {busy ? <Spinner size="small" label="Working" /> : null}
+          {title ? <Text weight="semibold">{title}</Text> : null}
+        </Inline>
+        {text ? <Text>{text}</Text> : null}
+      </Stack>
+    </Box>
+  );
+}
 
 /** A short confirmation after an action, the same on every surface. */
 export function Notice({ text }) {
@@ -150,10 +185,11 @@ export function useRovo() {
  * Opens Rovo chat with the Specmoor Steward and a ready prompt. If the
  * product cannot open Rovo from here, onFallback gets the words to type.
  */
-export function StewardButton({ prompt, children, appearance = 'default', isDisabled = false, shouldFitContainer = false, onFallback }) {
+export function StewardButton({ prompt, children, appearance = 'default', isDisabled = false, shouldFitContainer = false, onFallback, onOpened }) {
   const open = async () => {
     try {
       await rovo.open({ ...STEWARD, prompt });
+      if (onOpened) onOpened();
     } catch (error) {
       if (onFallback) onFallback(`Open Rovo, choose Specmoor Steward and ask: "${prompt}"`);
     }

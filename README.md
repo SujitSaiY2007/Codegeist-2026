@@ -96,7 +96,7 @@ Install Specmoor on Jira and on Confluence from the installation link, then open
 8. **Done.** Select **Move to Done** (or use Jira's status button). Optional: to have Jira refuse a blocked move, add the **Specmoor - context reviewed** validator to the Done transition (Ship check, **Have Jira enforce Done**). Without it, a move past a Blocked gate is recorded in the event log and flagged red on Ship check and in the sidebar.
 9. **The proof.** Select **Check the proof**: the hash chain of the item's event log is verified and the evaluation set runs (12 of 12 edits, 14 of 14 receipt-matches-lock scenarios, 12 of 12 reverse lookups, 8 of 8 assumption checks). The panel's **Event log** and **specmoor.lock.json** show the same record.
 
-The guide and the demo exist only for the sample: real work items and pages never show them, and `forge variables set SPECMOOR_GUIDE off` hides both everywhere.
+Recording the sentences the code relies on (`record-assumptions`) runs without a Rovo confirmation card: it writes only Specmoor's own record, never Jira or Confluence, so the Steward records them and says which, and you can ask it to change them. The guide and the demo exist only for the sample: real work items and pages never show them, and `forge variables set SPECMOOR_GUIDE off` hides both everywhere.
 
 **No Rovo on your site?** Free Jira sites do not include Rovo. On the sample work items the guide then offers **Run the sample agent** instead: it calls the same code as the `get-context-pack`, `get-context-delta` and `verify-lock` MCP tools, and its receipts are labelled *Sample agent*, so steps 2 and 6 work the same. It only works on the sample's work items. A real coding agent can do the same over MCP (below).
 

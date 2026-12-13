@@ -32,8 +32,7 @@ export async function onIssueUpdated(event) {
         await captureLock(issueKey, { accountId: actor, reason: lock ? 'resumed' : 'started' });
         if (lock?.state === 'closed') await repo.setLockState(issueKey, 'active', Date.now());
       } else if (category === 'done' && lock) {
-        await recordDoneWhileBlocked(issueKey, actor);
-        await repo.setLockState(issueKey, 'closed', Date.now());
+        await closeLock(issueKey, actor);
       }
     }
 
@@ -47,6 +46,18 @@ export async function onIssueUpdated(event) {
   } catch (error) {
     console.error(`Specmoor: issue event for ${issueKey} failed`, error.message);
   }
+}
+
+/**
+ * Marks a lock closed when its work item reaches Done, once: the event
+ * trigger and Specmoor's own Move to Done both call it, so the guide does not
+ * wait for a lagging event and DONE_WHILE_BLOCKED is never recorded twice.
+ */
+export async function closeLock(issueKey, actor) {
+  const lock = await repo.getLock(issueKey);
+  if (!lock || lock.state === 'closed') return;
+  await recordDoneWhileBlocked(issueKey, actor);
+  await repo.setLockState(issueKey, 'closed', Date.now());
 }
 
 /**

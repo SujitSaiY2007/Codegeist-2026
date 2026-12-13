@@ -16,7 +16,7 @@ import ForgeReconciler, {
   xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { cardStyle, Diff, ErrorBox, formatWhen, FreshnessLozenge, Notice, ResultLines, StewardButton, useRovo } from './shared.jsx';
+import { cardStyle, Diff, ErrorBox, formatWhen, FreshnessLozenge, Notice, ResultLines, Spotlight, StewardButton, useRovo } from './shared.jsx';
 import { Guide } from './guide.jsx';
 import { DEMO_STEPS } from '../lib/demo.js';
 
@@ -35,6 +35,9 @@ const demoStyle = xcss({
 
 const SHORT = { create: 'Sample', agent: 'Agent reads', change: 'Spec changes', explain: 'Explain', resolve: 'Resolve', catchup: 'Catch up', cosmetic: 'Cosmetic', done: 'Done', proof: 'Proof' };
 const VISIBLE_LINES = 3;
+// Each step stays on screen at least this long, so a viewer can follow it.
+const STEP_MIN_MS = 4000;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function Release({ release }) {
   const { counts } = release;
@@ -330,7 +333,7 @@ function Demo({ onFinished, onNotice }) {
     for (const step of DEMO_STEPS.slice(fromIndex)) {
       setRunning(step.id);
       try {
-        const result = await invoke('demoStep', { step: step.id });
+        const [result] = await Promise.all([invoke('demoStep', { step: step.id }), pause(STEP_MIN_MS)]);
         if (result.focus) setFocus(result.focus);
         setResults((prev) => ({ ...prev, [step.id]: result }));
       } catch (e) {
@@ -348,7 +351,10 @@ function Demo({ onFinished, onNotice }) {
       <Box xcss={demoStyle}>
         <Inline spread="space-between" alignBlock="center" space="space.200">
           <Stack space="space.050">
-            <Heading size="small">Watch the whole story in about a minute</Heading>
+            <Inline space="space.100" alignBlock="center">
+              <Lozenge appearance="new" isBold>Demo</Lozenge>
+              <Heading size="small">Watch the whole story in about a minute</Heading>
+            </Inline>
             <Text size="small" color="color.text.subtle">
               Plays every step on a fresh sample and shows what each one really returned. Creates a sample page and three work items.
             </Text>
@@ -361,6 +367,9 @@ function Demo({ onFinished, onNotice }) {
     );
   }
 
+  const runningIndex = DEMO_STEPS.findIndex((step) => step.id === (running || failed?.id));
+  const current = runningIndex >= 0 ? { index: runningIndex, step: DEMO_STEPS[runningIndex] } : null;
+
   const stages = DEMO_STEPS.map((step) => ({
     id: step.id,
     label: SHORT[step.id],
@@ -372,7 +381,10 @@ function Demo({ onFinished, onNotice }) {
     <Box xcss={demoStyle}>
       <Stack space="space.200">
         <Inline spread="space-between" alignBlock="center" shouldWrap>
-          <Heading size="small">{finished ? 'The whole story, from real results' : 'Playing the demo'}</Heading>
+          <Inline space="space.100" alignBlock="center">
+            <Lozenge appearance="new" isBold>Demo</Lozenge>
+            <Heading size="small">{finished ? 'The whole story, from real results' : 'Playing the demo on sample data'}</Heading>
+          </Inline>
           <Inline space="space.150" alignBlock="center">
             {focus ? (
               <Link href={`/browse/${focus}`} openNewTab>
@@ -392,6 +404,8 @@ function Demo({ onFinished, onNotice }) {
           </Inline>
         </Inline>
         <ProgressTracker label="Demo progress" items={stages} spacing="compact" />
+        {current ? <Spotlight label={`Now · ${current.index + 1} of ${DEMO_STEPS.length}`} title={`${current.step.who}: ${current.step.title}`} text={current.step.now} busy={Boolean(running)} /> : null}
+        {finished ? <Spotlight done label="Finished" title="Every step ran on real data" text={`Open ${focus || 'the work item'} to see the same story in the Specmoor panel, the sidebar and the event log.`} /> : null}
         <Stack space="space.200">
           {DEMO_STEPS.map((step, index) => (
             <DemoStep
