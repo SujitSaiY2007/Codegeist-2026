@@ -113,16 +113,24 @@ export async function moveToDone(issueKey) {
 
 export async function createSample({ projectKey, spaceKey = null, accountId = null }) {
   const space = await pickSpace(spaceKey);
-  const pageResponse = await api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      spaceId: space.id,
-      status: 'current',
-      title: `${SAMPLE_TITLE} ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
-      body: { representation: 'storage', value: EVAL_SPEC },
-    }),
-  });
+  // Seconds in the title, and a short suffix on a clash, so two samples made
+  // in the same minute (Start again, then Play the demo) never collide.
+  const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const postPage = (title) =>
+    api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        spaceId: space.id,
+        status: 'current',
+        title,
+        body: { representation: 'storage', value: EVAL_SPEC },
+      }),
+    });
+  let pageResponse = await postPage(`${SAMPLE_TITLE} ${stamp}`);
+  if (pageResponse.status === 400) {
+    pageResponse = await postPage(`${SAMPLE_TITLE} ${stamp} ${Math.random().toString(36).slice(2, 6)}`);
+  }
   const page = await json(pageResponse, 'Creating the sample spec page');
   const base = (await getSiteBaseUrl()).replace(/\/$/, '');
   const pageUrl = `${base}/wiki${page._links?.webui || `/spaces/${space.key}/pages/${page.id}`}`;

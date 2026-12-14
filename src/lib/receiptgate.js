@@ -102,6 +102,15 @@ function label(section) {
 }
 
 /**
+ * An open material change stops an earlier waiver from counting, because the
+ * spec moved again. An open cosmetic change does not: the earlier resolution
+ * still covers the agent's read, so cosmetic edits never make agent work look old.
+ */
+function blocksWaiver(section) {
+  return Boolean(section.openChange) && section.openChange.severity === 'material';
+}
+
+/**
  * Compares one agent's receipts with the lock, section by section. Each
  * section is current, stale (read another version), missing (never read)
  * or resolved (a person handled the difference after the agent's read).
@@ -115,7 +124,7 @@ export function compareAgent(agent, sections, drift) {
     if (receipt && section.accepted.has(receipt.content_hash)) {
       state = 'current';
     } else {
-      resolution = section.openChange ? null : resolutionAfter(drift, section, receipt ? receipt.read_at : agent.lastRead);
+      resolution = blocksWaiver(section) ? null : resolutionAfter(drift, section, receipt ? receipt.read_at : agent.lastRead);
       state = resolution ? 'resolved' : receipt ? 'stale' : 'missing';
     }
     rows.push({
@@ -240,7 +249,7 @@ export function findStaleAgentWork({ locks = [], pins, drift = [], receipts }) {
       for (const [id, receipt] of agent.sections) {
         const section = sections.get(id);
         if (!section || section.accepted.has(receipt.content_hash)) continue;
-        if (!section.openChange && resolutionAfter(data.drift, section, receipt.read_at)) continue;
+        if (!blocksWaiver(section) && resolutionAfter(data.drift, section, receipt.read_at)) continue;
         const change = section.openChange;
         const lock = lockBy.get(issueKey);
         rows.push({
