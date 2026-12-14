@@ -90,3 +90,15 @@ test('Built on an old spec leaves out work a person waived after the read', () =
   const sim = new Sim().lock('EVAL-2').read('EVAL-2', 'Claude Code').edit('E1').resolve('EVAL-2', 'not-relevant');
   assert.deepEqual(findStaleAgentWork({ locks: sim.locks, pins: sim.pins, drift: sim.drift, receipts: sim.latestReceipts('EVAL-2') }), []);
 });
+
+test('a cosmetic edit after a waived change does not put the agent work on the old-spec list', () => {
+  const key = 'PAY-1';
+  const pin = { issue_key: key, source_type: 'page', source_id: '1', section_key: 'ref', source_title: 'Spec', section_title: 'Refund', content_hash: 'h2', version_label: 'v2' };
+  const resolved = { id: 1, issue_key: key, source_type: 'page', source_id: '1', section_key: 'ref', status: 'resolved', severity: 'material', resolution: 'no-change-needed', to_hash: 'h2', reviewed_at: 200 };
+  const cosmetic = { id: 2, issue_key: key, source_type: 'page', source_id: '1', section_key: 'ref', status: 'open', severity: 'minor', from_hash: 'h2', to_hash: 'h3', to_label: 'v3' };
+  const receipt = { id: 1, issue_key: key, source_type: 'page', source_id: '1', section_key: 'ref', reader_kind: 'agent', reader_name: 'Sample agent', content_hash: 'h1', version_label: 'v1', read_at: 100 };
+  const rows = findStaleAgentWork({ locks: [{ issue_key: key, state: 'closed' }], pins: [pin], drift: [resolved, cosmetic], receipts: [receipt] });
+  assert.deepEqual(rows, []);
+  const material = { ...cosmetic, severity: 'material' };
+  assert.equal(findStaleAgentWork({ locks: [{ issue_key: key, state: 'closed' }], pins: [pin], drift: [resolved, material], receipts: [receipt] }).length, 1);
+});
