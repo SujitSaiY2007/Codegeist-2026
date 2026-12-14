@@ -101,6 +101,15 @@ function label(section) {
   return [section.source, section.title].filter(Boolean).join(' › ') || section.sectionKey;
 }
 
+/** The resolved change that moved the lock to its current text, newest first. */
+function latestResolvedTo(drift, section) {
+  return (
+    drift
+      .filter((d) => d.status === 'resolved' && sectionId(d) === section.id && d.to_hash === section.lockHash)
+      .sort((a, b) => Number(b.reviewed_at || 0) - Number(a.reviewed_at || 0))[0] || null
+  );
+}
+
 /**
  * An open material change stops an earlier waiver from counting, because the
  * spec moved again. An open cosmetic change does not: the earlier resolution
@@ -250,7 +259,12 @@ export function findStaleAgentWork({ locks = [], pins, drift = [], receipts }) {
         const section = sections.get(id);
         if (!section || section.accepted.has(receipt.content_hash)) continue;
         if (!blocksWaiver(section) && resolutionAfter(data.drift, section, receipt.read_at)) continue;
-        const change = section.openChange;
+        // The agent is behind the lock itself when the lock was rebased to a
+        // newer version after its read. An open cosmetic change on top of that
+        // is not the reason, so report the change that moved the lock.
+        const behindLock = !section.accepted.has(receipt.content_hash) && receipt.content_hash !== section.lockHash;
+        const change = section.openChange && section.openChange.severity === 'material' ? section.openChange : behindLock ? null : section.openChange;
+        const lockChange = change ? null : latestResolvedTo(data.drift, section);
         const lock = lockBy.get(issueKey);
         rows.push({
           issueKey,
@@ -266,8 +280,8 @@ export function findStaleAgentWork({ locks = [], pins, drift = [], receipts }) {
           readAt: Number(receipt.read_at),
           changedBy: change ? change.changed_by : null,
           openChangeId: change ? String(change.id) : null,
-          severity: change ? change.severity : 'material',
-          why: change ? change.severity_reason : 'Lock rebased after the agent read it',
+          severity: change ? change.severity : lockChange ? lockChange.severity : 'material',
+          why: change ? change.severity_reason : lockChange && lockChange.severity_reason ? lockChange.severity_reason : 'Lock rebased after the agent read it',
         });
       }
     }
