@@ -102,3 +102,14 @@ test('a cosmetic edit after a waived change does not put the agent work on the o
   const material = { ...cosmetic, severity: 'material' };
   assert.equal(findStaleAgentWork({ locks: [{ issue_key: key, state: 'closed' }], pins: [pin], drift: [resolved, material], receipts: [receipt] }).length, 1);
 });
+
+test('agent behind a rebased lock is reported against the lock, not the later cosmetic edit', () => {
+  const cosmetic = (s) => s.replace('Refund window', 'refund window');
+  const sim = new Sim().lock('EVAL-2').read('EVAL-2', 'Sample agent').edit('E1').resolve('EVAL-2', 'code-updated').edit(cosmetic);
+  const rows = sim.staleWork();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].currentVersion, 'v2');
+  assert.equal(rows[0].severity, 'material');
+  const waived = new Sim().lock('EVAL-2').read('EVAL-2', 'Sample agent').edit('E1').resolve('EVAL-2', 'no-change-needed').edit(cosmetic);
+  assert.deepEqual(waived.staleWork(), []);
+});

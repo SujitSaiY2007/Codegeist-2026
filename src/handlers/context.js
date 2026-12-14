@@ -14,13 +14,13 @@ export async function contextStatus(payload) {
   try {
     const loaded = await gateForIssue(issueKey);
     if (!loaded) return lozenge('Not locked', 'default');
-    if (loaded.readiness.ready) return lozenge(loaded.lock.state === 'closed' ? 'Done, context current' : 'Ready for Done', 'success');
+    if (loaded.readiness.ready) return lozenge(loaded.lock.state === 'closed' ? 'Done, current' : 'Ready for Done', 'success');
     if (loaded.lock.state === 'closed') {
       const bypassed = await repo.getEventsForIssues([issueKey], ['DONE_WHILE_BLOCKED']);
-      return lozenge(bypassed.length ? 'Done while blocked' : 'Spec changed after Done', 'removed');
+      return lozenge(bypassed.length ? 'Done, blocked' : 'Changed after Done', 'removed');
     }
     if (loaded.material) return lozenge('Spec changed', 'removed');
-    return lozenge(loaded.gate.status === 'no-receipt' ? 'No agent receipt' : 'Agent on old spec', 'moved');
+    return lozenge(loaded.gate.status === 'no-receipt' ? 'No receipt' : 'Agent behind', 'moved');
   } catch (error) {
     console.error(`Specmoor context status failed for ${issueKey}`, error.message);
     return {};

@@ -14,7 +14,6 @@ modules:
         function: resolver
       render: native
       title: Specmoor
-      label: Specmoor
       icon: resource:static-assets;icon.svg
       dynamicProperties:
         function: contextStatus
