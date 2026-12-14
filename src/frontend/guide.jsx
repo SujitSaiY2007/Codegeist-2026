@@ -133,6 +133,11 @@ export function Guide({ onAdvance, onHide, onData }) {
             <Text>
               The spec changed, Specmoor flagged exactly the work built on it, the agent caught up and Done opened again, with every step in a verified event log.
             </Text>
+            {data.place.kind === 'project' ? (
+              <Button appearance="default" isDisabled={busy} shouldFitContainer onClick={() => act({ kind: 'invoke', name: 'createSample', label: 'Start again on a fresh sample' })}>
+                Start again on a fresh sample
+              </Button>
+            ) : null}
           </Stack>
         ) : (
           <Stack space="space.100">
