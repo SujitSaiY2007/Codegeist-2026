@@ -28,7 +28,7 @@ A retrieval is not compliance. A receipt proves what the agent was given, not th
 
 ## How we built it
 
-Atlassian Forge, Runs on Atlassian, everything inside Atlassian: Forge functions, Forge SQL, Rovo. No egress, no external LLM, no API keys, no paid service. Modules: `jira:issuePanel`, `jira:issueContext`, `jira:projectPage`, `confluence:contentBylineItem`, `jira:workflowValidator`, triggers, a 5-minute sweep, `sql`, `rovo:agent`, nine actions and `rovo:mcp`. The core (section splitting, hashing, diff, classification, gate, event chain, assumption check) is pure code with 120 unit tests, and the same code runs the in-app evaluation set.
+Atlassian Forge, Runs on Atlassian, everything inside Atlassian: Forge functions, Forge SQL, Rovo. No egress, no external LLM, no API keys, no paid service. Modules: `jira:issuePanel`, `jira:issueContext`, `jira:projectPage`, `confluence:contentBylineItem`, `jira:workflowValidator`, triggers, an hourly sweep, `sql`, `rovo:agent`, nine actions and `rovo:mcp`. The core (section splitting, hashing, diff, classification, gate, event chain, assumption check) is pure code with 120 unit tests, and the same code runs the in-app evaluation set.
 
 ## Challenges
 

@@ -141,7 +141,7 @@ export async function captureLock(issueKey, { accountId = null, reason = 'manual
 
   const pinId = (type, id, key) => `${type}:${id}:${key}`;
   const before = new Set((await repo.getPins(issue.key)).map((p) => pinId(p.source_type, p.source_id, p.section_key)));
-  for (const pin of pins) await repo.insertPin(pin);
+  await repo.insertPins(pins);
 
   const stored = await repo.getPins(issue.key);
   const { lockHash } = buildLockfile(await repo.getLock(issue.key), stored);

@@ -15,7 +15,7 @@ function groupBy(items, keyOf) {
   return groups;
 }
 
-async function recordChange({ lock, change, source, changedBy, now }) {
+async function recordChange({ lock, change, source, changedBy, now, openDrift = null }) {
   const sectionKey = change.pin ? change.pin.section_key : change.section.key;
   const afterText = change.section ? change.section.text : '';
   const toHash = change.section ? change.section.hash : 'removed';
@@ -47,7 +47,9 @@ async function recordChange({ lock, change, source, changedBy, now }) {
     now,
   };
 
-  const open = await repo.getOpenDriftForSection(lock.issue_key, source.sourceType, source.sourceId, sectionKey);
+  const open = openDrift
+    ? openDrift.get(`${lock.issue_key}#${sectionKey}`) || null
+    : await repo.getOpenDriftForSection(lock.issue_key, source.sourceType, source.sourceId, sectionKey);
   let id;
   if (open) {
     if (open.to_hash === toHash) return null;
@@ -56,6 +58,7 @@ async function recordChange({ lock, change, source, changedBy, now }) {
   } else {
     id = await repo.insertDrift(drift);
   }
+  if (openDrift) openDrift.set(`${lock.issue_key}#${sectionKey}`, { ...(open || {}), id, issue_key: lock.issue_key, section_key: sectionKey, to_hash: toHash });
   await recordEvents(lock.issue_key, [
     {
       type: 'DRIFT_DETECTED',
@@ -93,7 +96,10 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
   }
 
   const byIssue = groupBy(pins, (pin) => pin.issue_key);
-  const locks = new Map((await repo.getLocks([...byIssue.keys()])).map((lock) => [lock.issue_key, lock]));
+  const [lockRows, openRows] = await Promise.all([repo.getLocks([...byIssue.keys()]), repo.getOpenDriftForSource(sourceType, sourceId)]);
+  const locks = new Map(lockRows.map((lock) => [lock.issue_key, lock]));
+  // Open changes on this source, read once rather than once per section and work item.
+  const openDrift = new Map(openRows.map((row) => [`${row.issue_key}#${row.section_key}`, row]));
   const now = Date.now();
   const recorded = [];
   const reverted = [];
@@ -106,7 +112,7 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
     const { changes, unchanged } = computeDrift(issuePins, live.sections);
     const issueChanges = [];
     for (const change of changes) {
-      const result = await recordChange({ lock, change, source: live, changedBy: changedBy || live.changedBy, now });
+      const result = await recordChange({ lock, change, source: live, changedBy: changedBy || live.changedBy, now, openDrift });
       if (result) {
         recorded.push(result);
         issueChanges.push(result);
@@ -119,7 +125,7 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
     }
     // A section edited back to its pinned text no longer needs a review.
     for (const { pin } of unchanged) {
-      const open = await repo.getOpenDriftForSection(issueKey, sourceType, sourceId, pin.section_key);
+      const open = openDrift.get(`${issueKey}#${pin.section_key}`);
       if (open) {
         reverted.push(issueKey);
         await repo.closeDrift(open.id, { status: 'reverted', accountId: null, note: 'Section returned to its pinned text', now });

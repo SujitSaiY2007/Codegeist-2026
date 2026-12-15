@@ -170,7 +170,7 @@ flowchart LR
         C["Confluence page edit"]:::orange
         J["Jira issue edit"]:::orange
         P["Work item to In Progress"]:::orange
-        S["5-minute sweep"]:::orange
+        S["Hourly sweep"]:::orange
     end
     subgraph CORE["Specmoor core<br/>Forge functions, pure and unit-tested"]
         L["Lock and receipts"]:::blue --> D["Detect and classify<br/>section diff, word diff"]:::blue --> G["Done gate<br/>receipt = lock"]:::blue
@@ -204,7 +204,7 @@ flowchart LR
 |---|---|
 | **Jira** | `jira:issuePanel`, `jira:issueContext` (Done readiness on every work item), `jira:projectPage`, `jira:workflowValidator` |
 | **Confluence** | `confluence:contentBylineItem` |
-| **Platform** | `trigger` (Jira issue updated, Confluence page updated, live-doc snapshot and publish, app installed), `scheduledTrigger` (5-minute sweep, migrations), `sql` |
+| **Platform** | `trigger` (Jira issue updated, Confluence page updated, live-doc snapshot and publish, app installed and upgraded), `scheduledTrigger` (hourly sweep, daily migrations), `sql` |
 | **Rovo** | `rovo:agent`, `action` ×9, `rovo:mcp` (7 tools) |
 
 The app is Jira-required and Confluence-optional (`app.compatibility`), so one installation, and one Forge SQL store, serves both products.
@@ -240,7 +240,7 @@ Copy the **Agent guardrail** from the issue panel into your repo so the agent kn
 | `jira:workflowValidator` and `rovo:mcp` are Preview modules | The panel's Done readiness is the same check either way, and nothing depends on MCP being enabled. |
 | From 5 Jan 2027, `rovo:mcp` apps must declare `app.rovo` | Forge CLI 16.1.0 and `@forge/manifest` 13.10.0 (and 13.11.0-next.4, checked 12 Dec 2026) still reject the field, so the block is ready but commented out in `manifest.yml`. |
 | A fresh install can show a Jira 404 on Ship check | Jira registers the page a little after the install. Reload after a minute. |
-| Confluence live docs emit `snapshotted` at the end of an edit session | Changes appear when the session ends. The 5-minute sweep and **Check now** cover late or missing events. |
+| Confluence live docs emit `snapshotted` at the end of an edit session | Changes appear when the session ends. The hourly sweep and **Check now** cover late or missing events. |
 
 ## Develop
 

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, Heading, Inline, Lozenge, ProgressBar, Spinner, Stack, Text, xcss } from '@forge/react';
 import { invoke, router } from '@forge/bridge';
 import { guideFor } from '../lib/guide.js';
+import { IDLE_MS, nextPollDelay } from '../lib/poll.js';
 import { Diff, ResultLines, Spotlight, StewardButton, useRovo } from './shared.jsx';
 
 /**
@@ -27,7 +28,7 @@ const resultStyle = xcss({
   borderRadius: 'radius.medium',
 });
 
-const POLL_MS = 6000;
+const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 function describe(name, result) {
   if (!result) return null;
@@ -46,6 +47,10 @@ export function Guide({ onAdvance, onHide, onData }) {
   const [waiting, setWaiting] = useState(false);
   const lastKey = useRef(null);
   const busyRef = useRef(false);
+  const timerRef = useRef(null);
+  const activityRef = useRef(Date.now());
+  const mountedRef = useRef(true);
+  const waitingRef = useRef(false);
 
   const load = async () => {
     try {
@@ -57,27 +62,65 @@ export function Guide({ onAdvance, onHide, onData }) {
         // The step changed, here or elsewhere (Rovo, MCP, another tab): let the page catch up.
         setResult(null);
         setWaiting(false);
+        waitingRef.current = false;
         if (onAdvance) onAdvance();
       }
+      if (key !== lastKey.current) activityRef.current = Date.now();
       lastKey.current = key;
+      return key;
     } catch (e) {
       setError(e.message || String(e));
       if (onData) onData({ enabled: false });
+      // Keep checking at the current pace: a failed check is not a finished tour.
+      return lastKey.current || 'error';
     }
   };
 
+  const schedule = (key) => {
+    clearTimeout(timerRef.current);
+    timerRef.current = null;
+    // Nothing can move on a real work item or in a hidden tab; a finished tour only needs the slowest check.
+    if (!mountedRef.current || !key || pageHidden()) return;
+    const delay = key === 'complete' ? IDLE_MS : nextPollDelay(Date.now() - activityRef.current, waitingRef.current);
+    timerRef.current = setTimeout(poll, delay);
+  };
+
+  const poll = async () => {
+    if (busyRef.current) return schedule(lastKey.current);
+    schedule(await load());
+  };
+
   useEffect(() => {
-    load();
-    const timer = setInterval(() => {
-      if (!busyRef.current) load();
-    }, POLL_MS);
-    return () => clearInterval(timer);
+    mountedRef.current = true;
+    poll();
+    const onVisible = () => {
+      if (pageHidden()) {
+        clearTimeout(timerRef.current);
+        return;
+      }
+      activityRef.current = Date.now();
+      poll();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      mountedRef.current = false;
+      clearTimeout(timerRef.current);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   if (!data) return null;
   if (!data.enabled) return null;
 
   const guide = guideFor({ place: data.place, data, rovoOn });
+
+  // The Steward does this step in Rovo: check quickly until the log shows it done.
+  const onStewardOpened = () => {
+    setWaiting(true);
+    waitingRef.current = true;
+    activityRef.current = Date.now();
+    schedule(lastKey.current);
+  };
 
   const act = async (action) => {
     setError(null);
@@ -95,6 +138,7 @@ export function Guide({ onAdvance, onHide, onData }) {
       return;
     }
     busyRef.current = true;
+    activityRef.current = Date.now();
     setBusy(true);
     setResult(null);
     try {
@@ -105,7 +149,8 @@ export function Guide({ onAdvance, onHide, onData }) {
     } finally {
       busyRef.current = false;
       setBusy(false);
-      await load();
+      activityRef.current = Date.now();
+      schedule(await load());
     }
   };
 
@@ -145,7 +190,7 @@ export function Guide({ onAdvance, onHide, onData }) {
             <Stack space="space.075">
               {guide.actions.map((action) =>
                 action.kind === 'steward' ? (
-                  <StewardButton key={action.label} prompt={action.prompt} appearance={action.primary ? 'primary' : 'default'} isDisabled={busy} shouldFitContainer onFallback={setError} onOpened={() => setWaiting(true)}>
+                  <StewardButton key={action.label} prompt={action.prompt} appearance={action.primary ? 'primary' : 'default'} isDisabled={busy} shouldFitContainer onFallback={setError} onOpened={onStewardOpened}>
                     {action.label}
                   </StewardButton>
                 ) : (
