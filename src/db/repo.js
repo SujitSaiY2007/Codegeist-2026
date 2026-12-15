@@ -1,11 +1,40 @@
 import { sql } from '@forge/sql';
-import { ensureSchema } from './schema.js';
+import { ensureSchema, schemaChecked } from './schema.js';
 
-async function query(statement, ...params) {
-  await ensureSchema();
+function run(statement, params) {
   const prepared = sql.prepare(statement);
-  const result = params.length ? await prepared.bindParams(...params).execute() : await prepared.execute();
+  return params.length ? prepared.bindParams(...params).execute() : prepared.execute();
+}
+
+/** A duplicate key is an expected outcome (the event log relies on it), never a missing table. */
+function isDuplicateKey(error) {
+  return /duplicate entry|\b1062\b/i.test(`${error?.message || ''} ${JSON.stringify(error?.context || {})}`);
+}
+
+/**
+ * Every Forge SQL request counts against the app's monthly allowance, so the
+ * schema is not checked before every query (that cost two requests on each
+ * cold start). Migrations run on install, upgrade and a daily trigger; if a
+ * query still fails because a table or column is missing, this container
+ * applies the pending migrations once and retries the query.
+ */
+async function query(statement, ...params) {
+  let result;
+  try {
+    result = await run(statement, params);
+  } catch (error) {
+    if (schemaChecked() || isDuplicateKey(error)) throw error;
+    await ensureSchema();
+    result = await run(statement, params);
+  }
   return result.rows;
+}
+
+/** Splits rows into multi-row INSERT batches so a large pack stays well inside the request size limit. */
+function chunks(rows, size = 25) {
+  const out = [];
+  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
+  return out;
 }
 
 function placeholders(values) {
@@ -70,26 +99,38 @@ export async function getPinsForSource(sourceType, sourceId) {
   return query('SELECT * FROM sm_pin WHERE source_type = ? AND source_id = ? ORDER BY issue_key, id', sourceType, sourceId);
 }
 
+const pinValues = (pin) => [
+  pin.issueKey,
+  pin.sourceType,
+  pin.sourceId,
+  pin.sourceTitle,
+  pin.sourceLink,
+  pin.relation,
+  pin.sectionKey,
+  pin.sectionTitle,
+  pin.version ?? null,
+  pin.versionLabel ?? null,
+  pin.hash,
+  pin.text,
+  pin.now,
+];
+
+const PIN_COLUMNS = `(issue_key, source_type, source_id, source_title, source_link, relation,
+       section_key, section_title, version, version_label, content_hash, content_text, pinned_at)`;
+
 /** Inserts a pin unless one exists: re-locking never silently moves a pin. */
 export async function insertPin(pin) {
-  await query(
-    `INSERT IGNORE INTO sm_pin (issue_key, source_type, source_id, source_title, source_link, relation,
-       section_key, section_title, version, version_label, content_hash, content_text, pinned_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    pin.issueKey,
-    pin.sourceType,
-    pin.sourceId,
-    pin.sourceTitle,
-    pin.sourceLink,
-    pin.relation,
-    pin.sectionKey,
-    pin.sectionTitle,
-    pin.version ?? null,
-    pin.versionLabel ?? null,
-    pin.hash,
-    pin.text,
-    pin.now,
-  );
+  await insertPins([pin]);
+}
+
+/** Inserts many pins in one request per batch, skipping any that already exist. */
+export async function insertPins(pins) {
+  for (const batch of chunks(pins)) {
+    await query(
+      `INSERT IGNORE INTO sm_pin ${PIN_COLUMNS} VALUES ${batch.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+      ...batch.flatMap(pinValues),
+    );
+  }
 }
 
 export async function movePin(pinId, { version, versionLabel, hash, text, title, now }) {
@@ -161,6 +202,11 @@ export async function getOpenDriftForSection(issueKey, sourceType, sourceId, sec
     sectionKey,
   );
   return rows[0] || null;
+}
+
+/** Every open change on one source, so detection reads them once instead of once per section. */
+export async function getOpenDriftForSource(sourceType, sourceId) {
+  return query("SELECT * FROM sm_drift WHERE source_type = ? AND source_id = ? AND status = 'open'", sourceType, sourceId);
 }
 
 export async function insertDrift(drift) {
@@ -245,23 +291,26 @@ export async function getDriftSummaryForIssues(issueKeys) {
 
 /* -------------------------------------------------------------- receipts */
 
+/** One request per batch of receipts instead of one per section. */
 export async function insertReceipts(receipts) {
-  for (const read of receipts) {
+  for (const batch of chunks(receipts, 50)) {
     await query(
       `INSERT INTO sm_receipt (issue_key, source_type, source_id, section_key, version, version_label, content_hash,
          reader_kind, reader_name, account_id, read_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      read.issueKey,
-      read.sourceType,
-      read.sourceId,
-      read.sectionKey,
-      read.version ?? null,
-      read.versionLabel ?? null,
-      read.hash ?? null,
-      read.readerKind,
-      read.readerName ?? null,
-      read.accountId ?? null,
-      read.now,
+       VALUES ${batch.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+      ...batch.flatMap((read) => [
+        read.issueKey,
+        read.sourceType,
+        read.sourceId,
+        read.sectionKey,
+        read.version ?? null,
+        read.versionLabel ?? null,
+        read.hash ?? null,
+        read.readerKind,
+        read.readerName ?? null,
+        read.accountId ?? null,
+        read.now,
+      ]),
     );
   }
 }
@@ -438,30 +487,31 @@ export async function pinsPageTitled(issueKey, titlePrefix) {
  */
 export async function replaceAssumptions(issueKey, readerName, rows) {
   const sections = [...new Map(rows.map((r) => [`${r.sourceType}:${r.sourceId}#${r.sectionKey}`, r])).values()];
-  for (const s of sections) {
+  if (sections.length) {
     await query(
-      'DELETE FROM sm_assumption WHERE issue_key = ? AND reader_name = ? AND source_type = ? AND source_id = ? AND section_key = ?',
+      `DELETE FROM sm_assumption WHERE issue_key = ? AND reader_name = ?
+         AND (${sections.map(() => '(source_type = ? AND source_id = ? AND section_key = ?)').join(' OR ')})`,
       issueKey,
       readerName,
-      s.sourceType,
-      s.sourceId,
-      s.sectionKey,
+      ...sections.flatMap((s) => [s.sourceType, s.sourceId, s.sectionKey]),
     );
   }
-  for (const row of rows) {
+  for (const batch of chunks(rows, 50)) {
     await query(
       `INSERT INTO sm_assumption (issue_key, reader_name, source_type, source_id, section_key, section_title, quote, read_version, account_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      issueKey,
-      readerName,
-      row.sourceType,
-      row.sourceId,
-      row.sectionKey,
-      row.sectionTitle ?? null,
-      row.quote,
-      row.readVersion ?? null,
-      row.accountId ?? null,
-      row.now,
+       VALUES ${batch.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+      ...batch.flatMap((row) => [
+        issueKey,
+        readerName,
+        row.sourceType,
+        row.sourceId,
+        row.sectionKey,
+        row.sectionTitle ?? null,
+        row.quote,
+        row.readVersion ?? null,
+        row.accountId ?? null,
+        row.now,
+      ]),
     );
   }
 }

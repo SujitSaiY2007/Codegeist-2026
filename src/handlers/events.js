@@ -99,9 +99,12 @@ export async function onPageUpdated(event) {
 }
 
 /**
- * Every five minutes: product events can arrive late or not at all, so the
- * sweep compares each in-flight source's current version with its pins and
- * re-checks only the ones that moved.
+ * Every hour: product events can arrive late or not at all, so the sweep
+ * compares each in-flight source's current version with its pins and
+ * re-checks only the ones that moved. Hourly, not every five minutes: each
+ * run costs Forge SQL requests on every installation, while the Jira and
+ * Confluence triggers already catch edits as they happen and Check now
+ * re-reads on demand.
  */
 export async function onSweep() {
   const sources = await repo.getActiveSources(40);

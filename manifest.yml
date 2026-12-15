@@ -57,13 +57,14 @@ modules:
       function: onInstalled
       events:
         - avi:forge:installed:app
+        - avi:forge:upgraded:app
   scheduledTrigger:
     - key: specmoor-sweep
       function: onSweep
-      interval: fiveMinute
+      interval: hour
     - key: specmoor-migrations
       function: runMigrations
-      interval: hour
+      interval: day
   sql:
     - key: main
       engine: mysql

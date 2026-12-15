@@ -1,9 +1,10 @@
 import { migrationRunner } from '@forge/sql';
 
 /**
- * Specmoor schema. Every statement is idempotent, and migrations are
- * applied lazily by the first function that touches storage, so the app works
- * the moment it is installed instead of waiting for the hourly trigger.
+ * Specmoor schema. Every statement is idempotent. Migrations run on install,
+ * on upgrade and once a day, and a query that hits a missing table or column
+ * applies them on the spot (see db/repo.js), so the app works the moment it is
+ * installed without spending two SQL requests on every cold start.
  */
 
 export const CREATE_LOCK = `
@@ -151,10 +152,19 @@ const runner = migrationRunner
   .enqueue('v011_create_assumption', CREATE_ASSUMPTION);
 
 let ready = null;
+let checked = false;
+
+/** True once this container has applied (or confirmed) every migration. */
+export function schemaChecked() {
+  return checked;
+}
 
 export function ensureSchema() {
   if (!ready) {
-    ready = runner.run().catch((error) => {
+    ready = runner.run().then((applied) => {
+      checked = true;
+      return applied;
+    }, (error) => {
       ready = null;
       throw error;
     });
@@ -162,7 +172,7 @@ export function ensureSchema() {
   return ready;
 }
 
-/** Scheduled trigger and install hook: applies pending migrations. */
+/** Daily trigger and install/upgrade hook: applies pending migrations. */
 export async function applyMigrations() {
   const applied = await ensureSchema();
   console.log('Specmoor migrations applied:', applied);

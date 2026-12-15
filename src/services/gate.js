@@ -27,16 +27,17 @@ export function doneReadiness(material, gate) {
 export async function gateForIssue(issueKey, { agentName = null } = {}) {
   const lock = await repo.getLock(issueKey);
   if (!lock) return null;
-  const [pins, drift, receipts, attestation, counts] = await Promise.all([
+  const [pins, drift, receipts, attestation] = await Promise.all([
     repo.getPins(issueKey),
     repo.getDriftForIssues([issueKey]),
     repo.getLatestAgentReceiptsForIssues([issueKey]),
     repo.getLatestAttestation(issueKey),
-    repo.countOpenDrift(issueKey),
   ]);
   const { lockHash } = buildLockfile(lock, pins);
   const gate = evaluateReceiptGate({ pins, drift, receipts, lockHash, attestation, agentName });
-  return { lock, lockHash, gate, material: counts.material, readiness: doneReadiness(counts.material, gate) };
+  // Counted from the rows already loaded: one SQL request fewer on every sidebar, gate and verify-lock call.
+  const material = drift.filter((d) => d.status === 'open' && d.severity === 'material').length;
+  return { lock, lockHash, gate, material, readiness: doneReadiness(material, gate) };
 }
 
 /**
