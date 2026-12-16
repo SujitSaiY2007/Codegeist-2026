@@ -39,6 +39,8 @@ forge install --upgrade -e production -s specmoor-judge-test.atlassian.net -p Co
 Also run the same `--upgrade` for any other site you installed production on. If Forge asks about new scopes or modules, accept.
 
 ## 2. Production installation link (Distribution > Sharing)
+Moving to a fresh app ID? Follow [../move-to-new-app.md](../move-to-new-app.md) first; it replaces steps 1 and 2 here.
+
 1. developer.atlassian.com/console/myapps, open Specmoor, **Distribution**, **Sharing**.
 2. Set to **Anyone with the link**, copy the installation link. Do not submit to Marketplace (a Marketplace-submitted app cannot be shared by link).
 3. Test it on a different free site, signed out of the developer account: install Jira, install Confluence, **Create sample**, **Play the demo** until 9 of 9. Check the Jira 404 note, and email alerts if mail is on.
