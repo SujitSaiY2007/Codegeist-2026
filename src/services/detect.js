@@ -15,7 +15,7 @@ function groupBy(items, keyOf) {
   return groups;
 }
 
-async function recordChange({ lock, change, source, changedBy, now, openDrift = null }) {
+async function recordChange({ lock, change, source, changedBy, now, openDrift = null, events = null }) {
   const sectionKey = change.pin ? change.pin.section_key : change.section.key;
   const afterText = change.section ? change.section.text : '';
   const toHash = change.section ? change.section.hash : 'removed';
@@ -59,25 +59,26 @@ async function recordChange({ lock, change, source, changedBy, now, openDrift = 
     id = await repo.insertDrift(drift);
   }
   if (openDrift) openDrift.set(`${lock.issue_key}#${sectionKey}`, { ...(open || {}), id, issue_key: lock.issue_key, section_key: sectionKey, to_hash: toHash });
-  await recordEvents(lock.issue_key, [
-    {
-      type: 'DRIFT_DETECTED',
-      actorKind: 'system',
-      accountId: changedBy,
-      data: {
-        changeId: String(id),
-        source: `${source.sourceType}:${source.sourceId}`,
-        section: sectionKey,
-        changeType: change.changeType,
-        severity,
-        markers,
-        from: drift.fromLabel,
-        to: drift.toLabel,
-        sha256: toHash,
-        superseded: Boolean(open),
-      },
+  const event = {
+    type: 'DRIFT_DETECTED',
+    actorKind: 'system',
+    accountId: changedBy,
+    data: {
+      changeId: String(id),
+      source: `${source.sourceType}:${source.sourceId}`,
+      section: sectionKey,
+      changeType: change.changeType,
+      severity,
+      markers,
+      from: drift.fromLabel,
+      to: drift.toLabel,
+      sha256: toHash,
+      superseded: Boolean(open),
     },
-  ]);
+  };
+  // detectSource collects the events of one work item and writes them in one request.
+  if (events) events.push(event);
+  else await recordEvents(lock.issue_key, [event]);
   return { ...drift, id, superseded: Boolean(open) };
 }
 
@@ -111,17 +112,13 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
     if (!lock) continue;
     const { changes, unchanged } = computeDrift(issuePins, live.sections);
     const issueChanges = [];
+    const events = [];
     for (const change of changes) {
-      const result = await recordChange({ lock, change, source: live, changedBy: changedBy || live.changedBy, now, openDrift });
+      const result = await recordChange({ lock, change, source: live, changedBy: changedBy || live.changedBy, now, openDrift, events });
       if (result) {
         recorded.push(result);
         issueChanges.push(result);
       }
-    }
-    if (issueChanges.length) {
-      const email = await notifySpecChange(lock, issueChanges);
-      if (email.sent) emailed.push(issueKey);
-      else if (email.reason && email.reason !== 'disabled') emailRefused.push({ issueKey, reason: email.reason });
     }
     // A section edited back to its pinned text no longer needs a review.
     for (const { pin } of unchanged) {
@@ -129,10 +126,14 @@ export async function detectSource(sourceType, sourceId, { changedBy = null, use
       if (open) {
         reverted.push(issueKey);
         await repo.closeDrift(open.id, { status: 'reverted', accountId: null, note: 'Section returned to its pinned text', now });
-        await recordEvents(issueKey, [
-          { type: 'DRIFT_RESOLVED', actorKind: 'system', at: now, data: { changeId: String(open.id), section: pin.section_key, outcome: 'reverted' } },
-        ]);
+        events.push({ type: 'DRIFT_RESOLVED', actorKind: 'system', at: now, data: { changeId: String(open.id), section: pin.section_key, outcome: 'reverted' } });
       }
+    }
+    await recordEvents(issueKey, events);
+    if (issueChanges.length) {
+      const email = await notifySpecChange(lock, issueChanges);
+      if (email.sent) emailed.push(issueKey);
+      else if (email.reason && email.reason !== 'disabled') emailRefused.push({ issueKey, reason: email.reason });
     }
   }
 

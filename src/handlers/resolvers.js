@@ -2,14 +2,15 @@ import Resolver from '@forge/resolver';
 import * as repo from '../db/repo.js';
 import { captureLock } from '../services/lock.js';
 import { detectForIssue, resolveDrift } from '../services/detect.js';
-import { getEventLog, verifyLog } from '../services/ledger.js';
+import { eventLogFrom, verifyLog } from '../services/ledger.js';
+import { verifyChain } from '../lib/ledger.js';
 import { runEvaluation } from '../lib/evalset.js';
 import { runReceiptEvaluation } from '../lib/receipteval.js';
 import { GUARDRAIL } from '../lib/guardrail.js';
 import { findImpactedWork, getContextDelta, getContextPack, getContextStatus, markRead } from '../services/receipts.js';
 import { getShipCheck } from '../services/shipcheck.js';
 import { createSample, SAMPLE_TITLE, simulateCosmeticChange, simulateSpecChange } from '../services/sample.js';
-import { getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
+import { canEditIssue, getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
 import { attestNoAgent, staleAgentWorkForPage, staleAgentWorkForProject, verifyLock } from '../services/gate.js';
 import { SAMPLE_AGENT } from '../lib/nextstep.js';
 import { checkAssumptions, firstSentences, recordAssumptions, visibleTo } from '../services/assumptions.js';
@@ -43,6 +44,13 @@ function projectKeyOf(req) {
   return key;
 }
 
+/** Changes to the gate and the audit record need permission to edit the work item, not just to view it. */
+async function editableIssueOf(req) {
+  const issueKey = issueKeyOf(req);
+  if (!(await canEditIssue(issueKey))) throw new Error(`You need permission to edit ${issueKey} to do this.`);
+  return issueKey;
+}
+
 /** Sample-only actions refuse real work items. */
 async function sampleIssueOf(req) {
   const issueKey = issueKeyOf(req);
@@ -69,15 +77,16 @@ function parseData(data) {
 }
 
 async function panel(issueKey) {
-  const status = await getContextStatus(issueKey);
+  const { rows, ...status } = await getContextStatus(issueKey, { withRows: true });
   if (!status.locked) return { ...status, issueKey, guardrail: GUARDRAIL };
-  const [isSample, bypassed, assumptions] = await Promise.all([
-    repo.pinsPageTitled(issueKey, SAMPLE_TITLE),
-    repo.getEventsForIssues([issueKey], ['DONE_WHILE_BLOCKED']),
-    checkAssumptions(issueKey).catch(() => ({ items: [] })),
+  // The sample test and the assumption check reuse the pins and open changes already read.
+  const isSample = rows.pins.some((pin) => pin.source_type === 'page' && String(pin.source_title || '').startsWith(SAMPLE_TITLE));
+  const [bypassed, assumptions] = await Promise.all([
+    // Shown only while the item is in Done, so only read then; the event itself stays in the log either way.
+    status.state === 'closed' ? repo.getEventsForIssues([issueKey], ['DONE_WHILE_BLOCKED']) : [],
+    checkAssumptions(issueKey, rows.open ? rows : null).catch(() => ({ items: [] })),
   ]);
-  // Shown while the item is still in Done; the event itself stays in the log either way.
-  const last = status.state === 'closed' ? bypassed[bypassed.length - 1] : null;
+  const last = bypassed[bypassed.length - 1] || null;
   return {
     ...status,
     issueKey,
@@ -107,7 +116,7 @@ resolver.define('checkNow', async (req) => {
 });
 
 resolver.define('resolve', async (req) => {
-  const issueKey = issueKeyOf(req);
+  const issueKey = await editableIssueOf(req);
   const { ids, outcome, note, ref } = req.payload || {};
   const result = await resolveDrift({ issueKey, driftIds: ids, outcome, note, ref, accountId: req.context.accountId });
   return { result, panel: await panel(issueKey) };
@@ -158,8 +167,9 @@ resolver.define('sampleAgent', async (req) => {
 
 resolver.define('getEventLog', async (req) => {
   const issueKey = issueKeyOf(req);
-  const [events, verification] = await Promise.all([getEventLog(issueKey, 40), verifyLog(issueKey)]);
-  return { events, verification };
+  // One read of the log serves both the list and the chain check.
+  const rows = await repo.getEvents(issueKey);
+  return { events: eventLogFrom(rows, 40), verification: { issueKey, ...verifyChain(rows) } };
 });
 
 resolver.define('getGuardrail', async () => ({ text: GUARDRAIL }));
@@ -173,13 +183,13 @@ resolver.define('markRead', async (req) => {
 });
 
 resolver.define('attestNoAgent', async (req) => {
-  const issueKey = issueKeyOf(req);
+  const issueKey = await editableIssueOf(req);
   await attestNoAgent({ issueKey, accountId: req.context.accountId });
   return { panel: await panel(issueKey) };
 });
 
 resolver.define('resetLock', async (req) => {
-  const issueKey = issueKeyOf(req);
+  const issueKey = await editableIssueOf(req);
   await repo.deleteLock(issueKey);
   return { panel: await panel(issueKey) };
 });
@@ -223,17 +233,27 @@ resolver.define('createSample', async (req) => {
 resolver.define('getGuide', async (req) => {
   if (!guideEnabled()) return { enabled: false, reason: 'off' };
   const ext = req.context?.extension || {};
+  const since = req.payload?.since ? String(req.payload.since) : null;
+  // Cheap repeat check: one SQL request, and no data, while nothing in the sample's project changed.
+  // On a page the project comes from the earlier answer; a wrong one only ever means a full reload.
+  const hinted = String(req.payload?.projectKey || '');
+  const stampProject = ext.content?.id ? (/^[A-Z][A-Z0-9_]{0,19}$/.test(hinted) ? hinted : null) : projectKeyOf(req);
+  let stamp = since && stampProject ? await repo.guideStamp(stampProject) : null;
+  if (since && stamp && since === stamp) return { unchanged: true };
   if (ext.issue?.key) {
     if (!(await repo.pinsPageTitled(ext.issue.key, SAMPLE_TITLE))) return { enabled: false };
-    return { enabled: true, place: { kind: 'issue', issueKey: ext.issue.key }, projectKey: projectKeyOf(req), ...(await guideData(projectKeyOf(req))) };
+    stamp = stamp || (await repo.guideStamp(projectKeyOf(req)));
+    return { enabled: true, stamp, place: { kind: 'issue', issueKey: ext.issue.key }, projectKey: projectKeyOf(req), ...(await guideData(projectKeyOf(req))) };
   }
   if (ext.content?.id) {
     const projectKey = await sampleProjectForPage(ext.content.id);
     if (!projectKey) return { enabled: false };
     const siteUrl = (await getSiteBaseUrl().catch(() => '')).replace(/\/$/, '');
-    return { enabled: true, place: { kind: 'page', pageId: String(ext.content.id) }, projectKey, siteUrl, ...(await guideData(projectKey)) };
+    const pageStamp = projectKey === stampProject && stamp ? stamp : await repo.guideStamp(projectKey);
+    return { enabled: true, stamp: pageStamp, place: { kind: 'page', pageId: String(ext.content.id) }, projectKey, siteUrl, ...(await guideData(projectKey)) };
   }
-  return { enabled: true, place: { kind: 'project' }, projectKey: projectKeyOf(req), ...(await guideData(projectKeyOf(req))) };
+  stamp = stamp || (await repo.guideStamp(projectKeyOf(req)));
+  return { enabled: true, stamp, place: { kind: 'project' }, projectKey: projectKeyOf(req), ...(await guideData(projectKeyOf(req))) };
 });
 
 /** Guide step 4 without Rovo: the same explanation the Steward gives, logged as CHANGE_EXPLAINED. */

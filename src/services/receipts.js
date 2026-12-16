@@ -266,7 +266,7 @@ export async function findImpactedWork({ sourceType = 'page', sourceId }) {
 }
 
 /** Everything the panel and the Rovo agent need about one work item. */
-export async function getContextStatus(issueKey, { checkAccess = true, withText = true } = {}) {
+export async function getContextStatus(issueKey, { checkAccess = true, withText = true, withRows = false } = {}) {
   const lock = await repo.getLock(issueKey);
   if (!lock) return { issueKey, locked: false };
   const [pins, drift, receipts, attestation] = await Promise.all([
@@ -354,9 +354,13 @@ export async function getContextStatus(issueKey, { checkAccess = true, withText 
   const material = openChanges.filter((c) => c.severity === 'material').length;
   const { lockHash, lockfile } = buildLockfile(lock, pins);
   const receiptGate = evaluateReceiptGate({ pins, drift, receipts, lockHash, attestation });
+  // The panel reuses these rows for the assumption check and the sample test instead of reading them again.
+  // getDrift returns the newest 100, so with 100 or more the open ones are read again to be sure.
+  const rows = withRows ? { pins, open: drift.length < 100 ? drift.filter((d) => d.status === 'open') : null } : undefined;
   return {
     issueKey,
     locked: true,
+    rows,
     lockHash,
     lockfile,
     doneReadiness: doneReadiness(material, receiptGate),

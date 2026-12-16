@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, Heading, Inline, Lozenge, ProgressBar, Spinner, Stack, Text, xcss } from '@forge/react';
 import { invoke, router } from '@forge/bridge';
 import { guideFor } from '../lib/guide.js';
-import { IDLE_MS, nextPollDelay } from '../lib/poll.js';
+import { nextPollDelay } from '../lib/poll.js';
 import { Diff, ResultLines, Spotlight, StewardButton, useRovo } from './shared.jsx';
 
 /**
@@ -51,10 +51,19 @@ export function Guide({ onAdvance, onHide, onData }) {
   const activityRef = useRef(Date.now());
   const mountedRef = useRef(true);
   const waitingRef = useRef(false);
+  const stampRef = useRef(null);
+  const dataRef = useRef(null);
+  const checkedRef = useRef(0);
 
   const load = async () => {
+    checkedRef.current = Date.now();
     try {
-      const next = await invoke('getGuide', {});
+      // With the stamp of the last answer, an unchanged sample costs one SQL request and returns no data.
+      const answer = await invoke('getGuide', stampRef.current ? { since: stampRef.current, projectKey: dataRef.current?.projectKey } : {});
+      if (answer?.unchanged && dataRef.current) return lastKey.current;
+      const next = answer;
+      stampRef.current = next?.stamp || null;
+      dataRef.current = next;
       setData(next);
       if (onData) onData(next);
       const key = next?.enabled ? guideFor({ place: next.place, data: next, rovoOn }).key || 'complete' : null;
@@ -79,10 +88,11 @@ export function Guide({ onAdvance, onHide, onData }) {
   const schedule = (key) => {
     clearTimeout(timerRef.current);
     timerRef.current = null;
-    // Nothing can move on a real work item or in a hidden tab; a finished tour only needs the slowest check.
-    if (!mountedRef.current || !key || pageHidden()) return;
-    const delay = key === 'complete' ? IDLE_MS : nextPollDelay(Date.now() - activityRef.current, waitingRef.current);
-    timerRef.current = setTimeout(poll, delay);
+    // Nothing can move on a real work item, in a hidden tab or after the last step.
+    if (!mountedRef.current || !key || key === 'complete' || pageHidden()) return;
+    const delay = nextPollDelay(Date.now() - activityRef.current, waitingRef.current);
+    // null: quiet for 15 minutes, so stop until the tab is shown again or a button is pressed.
+    if (delay !== null) timerRef.current = setTimeout(poll, delay);
   };
 
   const poll = async () => {
@@ -99,13 +109,18 @@ export function Guide({ onAdvance, onHide, onData }) {
         return;
       }
       activityRef.current = Date.now();
-      poll();
+      // Focus can fire on every click: check at most once every 10 seconds, otherwise just restart the pace.
+      if (Date.now() - checkedRef.current < 10000) schedule(lastKey.current);
+      else poll();
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+    // Coming back to the guide (a click into it after working in another app) also checks at once.
+    if (typeof window !== 'undefined') window.addEventListener('focus', onVisible);
     return () => {
       mountedRef.current = false;
       clearTimeout(timerRef.current);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
+      if (typeof window !== 'undefined') window.removeEventListener('focus', onVisible);
     };
   }, []);
 

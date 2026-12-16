@@ -1,32 +1,23 @@
 import * as repo from '../db/repo.js';
-import { canonicalJson, eventHash, GENESIS, verifyChain } from '../lib/ledger.js';
+import { chainRecords, verifyChain } from '../lib/ledger.js';
 
 /**
- * Appends events to a work item's hash-chained log. seq is unique per work
- * item, so if another writer got there first the insert fails and we chain
- * onto the new head instead of forking the log.
+ * Appends events to a work item's hash-chained log in one SQL request (a
+ * context pack writes one event per section, so this used to be one request
+ * per event). seq is unique per work item: if another writer got there first
+ * the multi-row insert fails as a whole, and we chain onto the new head and
+ * try again instead of forking the log.
  */
 export async function appendEvents(issueKey, events) {
+  if (!events.length) return;
   let last = await repo.getLastEvent(issueKey);
-  for (const event of events) {
+  for (let start = 0; start < events.length; start += 50) {
+    const batch = events.slice(start, start + 50);
     for (let attempt = 0; ; attempt += 1) {
-      const seq = last ? Number(last.seq) + 1 : 1;
-      const prevHash = last ? last.hash : GENESIS;
-      const record = {
-        issueKey,
-        seq,
-        type: event.type,
-        actorKind: event.actorKind,
-        actorName: event.actorName ? String(event.actorName).slice(0, 120) : null,
-        accountId: event.accountId || null,
-        data: canonicalJson(event.data || {}),
-        at: event.at || Date.now(),
-        prevHash,
-      };
-      record.hash = eventHash(prevHash, record);
+      const records = chainRecords(issueKey, batch, last);
       try {
-        await repo.insertEvent(record);
-        last = { seq, hash: record.hash };
+        await repo.insertEvents(records);
+        last = records[records.length - 1];
         break;
       } catch (error) {
         if (attempt >= 3) throw error;
@@ -51,7 +42,11 @@ export async function verifyLog(issueKey) {
 }
 
 export async function getEventLog(issueKey, limit = 50) {
-  const rows = await repo.getEvents(issueKey);
+  return eventLogFrom(await repo.getEvents(issueKey), limit);
+}
+
+/** The newest events first, from rows already read. */
+export function eventLogFrom(rows, limit = 50) {
   return rows
     .slice(-limit)
     .reverse()

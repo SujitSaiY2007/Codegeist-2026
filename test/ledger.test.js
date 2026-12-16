@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalJson, eventHash, GENESIS, verifyChain } from '../src/lib/ledger.js';
+import { canonicalJson, chainRecords, eventHash, GENESIS, verifyChain } from '../src/lib/ledger.js';
 import { buildLockfile } from '../src/lib/lockfile.js';
 
 function chain(events) {
@@ -47,4 +47,23 @@ test('lockfile hash is deterministic and ignores pin order', () => {
   assert.equal(one.lockfile.sources[0].sections[0].id, 'id:rcp-01');
   const moved = buildLockfile(lock, [{ ...pins[0], content_hash: 'z' }, pins[1]]);
   assert.notEqual(moved.lockHash, one.lockHash);
+});
+
+test('a batch of events built in one go verifies like events appended one by one', () => {
+  const toRow = (r) => ({ issue_key: r.issueKey, seq: r.seq, event_type: r.type, actor_kind: r.actorKind, actor_name: r.actorName, account_id: r.accountId, data: r.data, created_at: r.at, prev_hash: r.prevHash, hash: r.hash });
+  const first = chainRecords('PAY-1', [{ type: 'CONTEXT_LOCKED', actorKind: 'system', at: 1, data: { reason: 'started' } }], null);
+  const batch = chainRecords(
+    'PAY-1',
+    [
+      { type: 'CONTEXT_PACK_ISSUED', actorKind: 'agent', actorName: 'Claude Code', at: 2, data: { sections: 2 } },
+      { type: 'CONTEXT_SECTION_RETRIEVED', actorKind: 'agent', actorName: 'Claude Code', at: 2, data: { section: 'refunds' } },
+      { type: 'CONTEXT_SECTION_RETRIEVED', actorKind: 'agent', actorName: 'Claude Code', at: 2, data: { section: 'fees' } },
+    ],
+    first[first.length - 1],
+  );
+  const rows = [...first, ...batch].map(toRow);
+  assert.deepEqual(rows.map((r) => r.seq), [1, 2, 3, 4]);
+  assert.equal(verifyChain(rows).valid, true);
+  rows[2].data = '{"section":"other"}';
+  assert.equal(verifyChain(rows).valid, false);
 });

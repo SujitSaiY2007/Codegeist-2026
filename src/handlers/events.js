@@ -40,8 +40,9 @@ export async function onIssueUpdated(event) {
       const lock = await repo.getLock(issueKey);
       // New links in an active item's description are pinned straight away.
       if (lock?.state === 'active') await captureLock(issueKey, { accountId: null, reason: 'relinked' });
-      const source = await loadSource('issue', issueKey);
-      await detectSource('issue', issueKey, { changedBy: actor, source });
+      // detectSource reads the item from Jira only when some lock pins it, so edits to
+      // unrelated work items cost one SQL request and no REST call.
+      await detectSource('issue', issueKey, { changedBy: actor });
     }
   } catch (error) {
     console.error(`Specmoor: issue event for ${issueKey} failed`, error.message);
