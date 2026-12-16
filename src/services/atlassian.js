@@ -103,6 +103,24 @@ export function issueAccess(issueKey) {
   return viewerAccess(() => api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary`));
 }
 
+/**
+ * True when the signed-in person may edit the work item. Resolving a change,
+ * recording "no coding agent" and resetting a lock change the Done gate and
+ * the audit record, so viewing the item is not enough for them.
+ */
+export async function canEditIssue(issueKey) {
+  try {
+    const response = await api
+      .asUser()
+      .requestJira(route`/rest/api/3/mypermissions?issueKey=${issueKey}&permissions=EDIT_ISSUES`);
+    if (!response.ok) return false;
+    const body = await response.json();
+    return Boolean(body?.permissions?.EDIT_ISSUES?.havePermission);
+  } catch {
+    return false;
+  }
+}
+
 let cachedBaseUrl = null;
 export async function getSiteBaseUrl() {
   if (cachedBaseUrl) return cachedBaseUrl;

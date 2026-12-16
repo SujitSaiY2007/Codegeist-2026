@@ -140,10 +140,13 @@ export async function captureLock(issueKey, { accountId = null, reason = 'manual
   }
 
   const pinId = (type, id, key) => `${type}:${id}:${key}`;
-  const before = new Set((await repo.getPins(issue.key)).map((p) => pinId(p.source_type, p.source_id, p.section_key)));
-  await repo.insertPins(pins);
+  const existing = await repo.getPins(issue.key);
+  const before = new Set(existing.map((p) => pinId(p.source_type, p.source_id, p.section_key)));
+  // Re-locking only ever adds pins: skip the insert and the re-read when nothing is new (most re-locks).
+  const fresh = pins.filter((p) => !before.has(pinId(p.sourceType, p.sourceId, p.sectionKey)));
+  if (fresh.length) await repo.insertPins(fresh);
 
-  const stored = await repo.getPins(issue.key);
+  const stored = fresh.length ? await repo.getPins(issue.key) : existing;
   const { lockHash } = buildLockfile(await repo.getLock(issue.key), stored);
   const added = stored.filter((p) => p.section_key !== WHOLE_KEY && !before.has(pinId(p.source_type, p.source_id, p.section_key))).length;
   if (added || !before.size) {

@@ -28,7 +28,7 @@ A retrieval is not compliance. A receipt proves what the agent was given, not th
 
 ## How we built it
 
-Atlassian Forge, Runs on Atlassian, everything inside Atlassian: Forge functions, Forge SQL, Rovo. No egress, no external LLM, no API keys, no paid service. Modules: `jira:issuePanel`, `jira:issueContext`, `jira:projectPage`, `confluence:contentBylineItem`, `jira:workflowValidator`, triggers, an hourly sweep, `sql`, `rovo:agent`, nine actions and `rovo:mcp`. The core (section splitting, hashing, diff, classification, gate, event chain, assumption check) is pure code with 120 unit tests, and the same code runs the in-app evaluation set.
+Atlassian Forge, Runs on Atlassian, everything inside Atlassian: Forge functions, Forge SQL, Rovo. No egress, no external LLM, no API keys, no paid service. Modules: `jira:issuePanel`, `jira:issueContext`, `jira:projectPage`, `confluence:contentBylineItem`, `jira:workflowValidator`, triggers, an hourly sweep, `sql`, `rovo:agent`, nine actions and `rovo:mcp`. The core (section splitting, hashing, diff, classification, gate, event chain, assumption check) is pure code with 127 unit tests, and the same code runs the in-app evaluation set.
 
 ## Challenges
 
@@ -43,7 +43,7 @@ These are results of Specmoor's own scripted evaluation set and tests, not measu
 
 - **12 of 12** scripted spec edits classified as expected (numbers, negations, may to must, a table row, a deletion, a rename, three cosmetic edits that raised nothing, one unpinned edit).
 - **14 of 14** receipt-matches-lock stories gave the expected Done result, **12 of 12** reverse lookups found the right agent work, **8 of 8** assumption checks said holds or broke correctly.
-- **120** unit tests pass. **9 of 9** steps of the one-click demo ran on a real site.
+- **127** unit tests pass. **9 of 9** steps of the one-click demo ran on a real site.
 
 Run them yourself: Ship check, **Run evaluation**, or **Play the demo**.
 

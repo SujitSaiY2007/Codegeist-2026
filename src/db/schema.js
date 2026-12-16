@@ -149,7 +149,10 @@ const runner = migrationRunner
   .enqueue('v008_rename_drift', 'RENAME TABLE cl_drift TO sm_drift')
   .enqueue('v009_rename_receipt', 'RENAME TABLE cl_receipt TO sm_receipt')
   .enqueue('v010_rename_event', 'RENAME TABLE cl_event TO sm_event')
-  .enqueue('v011_create_assumption', CREATE_ASSUMPTION);
+  .enqueue('v011_create_assumption', CREATE_ASSUMPTION)
+  // Ship check's Email alerts line looks up the latest email event across the site: index it
+  // so that lookup stays a short read instead of a scan of the whole log.
+  .enqueue('v012_index_event_type', 'CREATE INDEX ix_event_type ON sm_event (event_type, created_at)');
 
 let ready = null;
 let checked = false;

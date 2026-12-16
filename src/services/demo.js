@@ -32,7 +32,7 @@ async function sampleItems(projectKey) {
 }
 
 async function readiness(issueKey) {
-  return (await getContextStatus(issueKey)).doneReadiness;
+  return (await getContextStatus(issueKey, { checkAccess: false })).doneReadiness;
 }
 
 export async function runDemoStep({ projectKey, step, accountId = null }) {
@@ -44,8 +44,8 @@ export async function runDemoStep({ projectKey, step, accountId = null }) {
     const created = await createSample({ projectKey, accountId });
     const issues = [];
     for (const key of created.issues) {
-      const status = await getContextStatus(key);
-      const lock = await repo.getLock(key);
+      const status = await getContextStatus(key, { checkAccess: false });
+      const lock = status.locked ? await repo.getLock(key) : null;
       issues.push({
         key,
         summary: lock?.summary || '',

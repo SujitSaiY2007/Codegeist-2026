@@ -408,7 +408,6 @@ function Sidebar({ data, onRefresh }) {
       <Stack space="space.150">
         <Lozenge>No context lock</Lozenge>
         <Text size="small" color="color.text.subtle">Specmoor locks the spec and linked work this item is built on when it moves to In Progress. The Specmoor panel below can lock it now.</Text>
-        <Guide onAdvance={onRefresh} />
       </Stack>
     );
   }
@@ -426,12 +425,12 @@ function Sidebar({ data, onRefresh }) {
       </Stack>
       {data.doneWhileBlocked ? <Lozenge appearance="removed">Moved to Done while blocked</Lozenge> : null}
       <Stack space="space.050">
-        <Text size="small" color="color.text.subtle">{`${data.counts.sections} sections locked from ${data.counts.sources} sources`}</Text>
+        <Text size="small" color="color.text.subtle">{`${data.counts.sections} section${data.counts.sections === 1 ? '' : 's'} locked from ${data.counts.sources} source${data.counts.sources === 1 ? '' : 's'}`}</Text>
         <Text size="small" color="color.text.subtle">{data.counts.open ? `${data.counts.open} open change${data.counts.open > 1 ? 's' : ''}, ${data.counts.material} material` : 'No open changes'}</Text>
         {gate && gate.agent ? <Text size="small" color="color.text.subtle">{`Agent ${gate.agent}: ${gate.ready ? 'receipts match the lock' : 'built on an old version'}`}</Text> : null}
         {a && a.total ? <Text size="small" color={a.broke ? 'color.text.danger' : 'color.text.subtle'}>{a.broke ? `${a.broke} of ${a.total} assumptions broke` : `All ${a.total} assumptions hold`}</Text> : null}
       </Stack>
-      <Guide onAdvance={onRefresh} />
+      {data.isSample ? <Guide onAdvance={onRefresh} /> : null}
     </Stack>
   );
 }
@@ -511,7 +510,7 @@ function App() {
           {data.doneReadiness.reason === 'drift'
             ? 'The context changed after this work started. Resolve each material change below.'
             : data.doneReadiness.ready
-              ? `${data.doneReadiness.detail || ''} ${data.counts.sections} sections from ${data.counts.sources} sources, locked ${formatWhen(data.lockedAt)}.${open.length ? ` ${open.length} cosmetic change(s) to look at, none blocking.` : ''}`
+              ? [data.doneReadiness.detail, `${data.counts.sections} section${data.counts.sections === 1 ? '' : 's'} from ${data.counts.sources} source${data.counts.sources === 1 ? '' : 's'}, locked ${formatWhen(data.lockedAt)}.`, open.length ? `${open.length} cosmetic change${open.length === 1 ? '' : 's'} to look at, none blocking.` : ''].filter(Boolean).join(' ')
               : data.doneReadiness.detail}
         </Text>
         {data.doneReadiness.ready ? null : <Text size="small">With the optional Specmoor validator on the Done transition, Jira refuses the move until this is Ready. Without it, a move past Blocked is recorded and flagged.</Text>}

@@ -1,23 +1,34 @@
 /*
  * How often the guide checks whether a step was done somewhere else (Rovo,
- * MCP, another tab). Each check costs a few Forge SQL requests, so it checks
- * every 6 seconds only for two minutes after the page opens, a step moves or
- * a button is pressed, then every 30 seconds, then every minute after 15
- * quiet minutes or once the tour is complete. It stops while the browser tab
- * is hidden (and checks again the moment it is shown), and on real work items
- * and pages, where the guide is off.
+ * MCP, a Confluence edit in another tab). Steps done with the guide's own
+ * buttons update at once, so polling is only a fallback, and every check is
+ * a Forge function call plus one Forge SQL request (two when something
+ * changed). So:
+ *  - while the Steward works on a step in Rovo (waiting), every 8 seconds
+ *    for up to ten minutes;
+ *  - after the page opens, a step moves or a button is pressed, every 30
+ *    seconds for two minutes, then every two minutes until 15 quiet minutes;
+ *  - after that, and once the tour is complete, it stops. It checks again
+ *    the moment the tab is shown again or a button is pressed.
+ * It never checks while the browser tab is hidden, and never on real work
+ * items and pages, where the guide is off.
  */
-export const FAST_MS = 6000;
-export const SLOW_MS = 30000;
-export const IDLE_MS = 60000;
+export const WAITING_MS = 8000;
+export const FAST_MS = 30000;
+export const SLOW_MS = 2 * 60 * 1000;
 const FAST_WINDOW_MS = 2 * 60 * 1000;
-const IDLE_AFTER_MS = 15 * 60 * 1000;
-
 const WAITING_WINDOW_MS = 10 * 60 * 1000;
+export const STOP_AFTER_MS = 15 * 60 * 1000;
 
-/** Delay before the next check. While the Steward is working on a step (waiting), it stays fast for longer. */
+/** Delay before the next check, or null to stop until the tab is shown again or a button is pressed. */
 export function nextPollDelay(sinceActivityMs, waiting = false) {
-  if (sinceActivityMs < (waiting ? WAITING_WINDOW_MS : FAST_WINDOW_MS)) return FAST_MS;
-  if (sinceActivityMs < IDLE_AFTER_MS) return SLOW_MS;
-  return IDLE_MS;
+  if (waiting && sinceActivityMs < WAITING_WINDOW_MS) return WAITING_MS;
+  if (sinceActivityMs < FAST_WINDOW_MS) return FAST_MS;
+  if (sinceActivityMs < STOP_AFTER_MS) return SLOW_MS;
+  return null;
+}
+
+/** Most checks one open tab can make in an hour with no activity (for the usage estimate). */
+export function idleChecksPerHour() {
+  return FAST_WINDOW_MS / FAST_MS + (STOP_AFTER_MS - FAST_WINDOW_MS) / SLOW_MS;
 }

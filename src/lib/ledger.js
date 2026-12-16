@@ -81,3 +81,32 @@ export function verifyChain(rows) {
   }
   return { valid: true, events: rows.length, head: prev };
 }
+
+/**
+ * Builds the rows for events appended after `last` ({ seq, hash } of the
+ * current head, or null): each links to the one before, so a batch can be
+ * written in one request and still verifies like events written one by one.
+ */
+export function chainRecords(issueKey, events, last) {
+  const records = [];
+  let head = last;
+  for (const event of events) {
+    const seq = head ? Number(head.seq) + 1 : 1;
+    const prevHash = head ? head.hash : GENESIS;
+    const record = {
+      issueKey,
+      seq,
+      type: event.type,
+      actorKind: event.actorKind,
+      actorName: event.actorName ? String(event.actorName).slice(0, 120) : null,
+      accountId: event.accountId || null,
+      data: canonicalJson(event.data || {}),
+      at: event.at || Date.now(),
+      prevHash,
+    };
+    record.hash = eventHash(prevHash, record);
+    records.push(record);
+    head = { seq, hash: record.hash };
+  }
+  return records;
+}

@@ -12,7 +12,7 @@
 5. Done gate (`lib/receiptgate.js`): the latest agent's receipt hashes must equal the lock for every pin, or each difference has a human resolution (no change needed, not relevant) recorded after the read, or a "no coding agent worked on this" attestation bound to the lock hash. The same function serves the panel, sidebar, MCP and the workflow validator, so they cannot disagree.
 6. Everything is appended to `sm_event`, each row storing the SHA-256 of the previous. Verify log recomputes the chain.
 
-**Why it is dependable.** Pure, unit-tested core (`src/lib/`, 120 tests); the evaluation set (12 edits, 14 receipt stories, 12 reverse lookups, 8 assumption checks) is both test fixtures and an in-app scorecard.
+**Why it is dependable.** Pure, unit-tested core (`src/lib/`, 127 tests); the evaluation set (12 edits, 14 receipt stories, 12 reverse lookups, 8 assumption checks) is both test fixtures and an in-app scorecard.
 
 **Security and privacy.** Locks are captured as the app, but anything shown to a person is checked against that person's access first; a section is never shown to someone who cannot open the page. Rovo action inputs are validated (work item key checked against the caller's access) and caller identity comes from the Forge context. Emails never quote the spec. No data leaves Atlassian; no external LLM or API.
 

@@ -3,7 +3,7 @@ import { resolveDrift } from '../services/detect.js';
 import { verifyLog } from '../services/ledger.js';
 import { verifyLock } from '../services/gate.js';
 import { checkAssumptions, recordAssumptions, visibleTo } from '../services/assumptions.js';
-import { addComment, getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
+import { addComment, canEditIssue, getSiteBaseUrl, issueAccess } from '../services/atlassian.js';
 import { noteExplained } from '../services/explained.js';
 
 /**
@@ -120,6 +120,7 @@ export async function findImpactedWorkAction(payload) {
 
 export async function resolveChangeAction(payload, context) {
   return withIssue(payload, async (issueKey) => {
+    if (!(await canEditIssue(issueKey))) return { error: `You need permission to edit ${issueKey} to resolve its changes.` };
     const outcome = String(payload?.outcome || '').toLowerCase().trim();
     const ids = String(payload?.changeIds || '')
       .split(/[\s,]+/)

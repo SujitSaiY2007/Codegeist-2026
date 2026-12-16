@@ -372,21 +372,28 @@ export async function getLastEvent(issueKey) {
   return rows[0] || null;
 }
 
-export async function insertEvent(event) {
+/** Up to 50 events of one work item in one request, in seq order; a duplicate seq fails them all. */
+export async function insertEvents(batch) {
   await query(
     `INSERT INTO sm_event (issue_key, seq, event_type, actor_kind, actor_name, account_id, data, created_at, prev_hash, hash)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    event.issueKey,
-    event.seq,
-    event.type,
-    event.actorKind,
-    event.actorName ?? null,
-    event.accountId ?? null,
-    event.data,
-    event.at,
-    event.prevHash,
-    event.hash,
+     VALUES ${batch.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+    ...batch.flatMap((event) => [
+      event.issueKey,
+      event.seq,
+      event.type,
+      event.actorKind,
+      event.actorName ?? null,
+      event.accountId ?? null,
+      event.data,
+      event.at,
+      event.prevHash,
+      event.hash,
+    ]),
   );
+}
+
+export async function insertEvent(event) {
+  await insertEvents([event]);
 }
 
 export async function getEvents(issueKey, limit = 2000) {
@@ -466,6 +473,24 @@ export async function getEventsForIssues(issueKeys, types) {
     ...issueKeys,
     ...types,
   );
+}
+
+/**
+ * A stamp that changes whenever anything the judge guide shows can change in
+ * a project: a new event (every pack, change, resolution and verify writes
+ * one), a lock created, closed, reopened or reset. One request, so a guide
+ * that finds nothing new costs one SQL request instead of four to six.
+ */
+export async function guideStamp(projectKey) {
+  const rows = await query(
+    `SELECT (SELECT COALESCE(MAX(e.id), 0) FROM sm_event e JOIN sm_lock l ON l.issue_key = e.issue_key WHERE l.project_key = ?) AS ev,
+       COUNT(*) AS locks, COALESCE(MAX(updated_at), 0) AS updated
+     FROM sm_lock WHERE project_key = ?`,
+    projectKey,
+    projectKey,
+  );
+  const row = rows[0] || {};
+  return `${row.ev || 0}.${row.locks || 0}.${row.updated || 0}`;
 }
 
 /** True when this work item's lock pins a page whose title starts with the prefix (the one-click sample). */

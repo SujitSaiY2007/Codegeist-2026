@@ -9,7 +9,7 @@
 [![Atlassian Forge](https://img.shields.io/badge/Atlassian-Forge-1868DB?style=for-the-badge&logo=atlassian&logoColor=white)](https://developer.atlassian.com/platform/forge/)
 [![Runs on Atlassian](https://img.shields.io/badge/Runs%20on-Atlassian-0C66E4?style=for-the-badge)](https://developer.atlassian.com/platform/forge/runs-on-atlassian/)
 [![Rovo MCP](https://img.shields.io/badge/Rovo-MCP%20%2B%20Agent-00B8D9?style=for-the-badge)](https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-agent/)
-[![Tests](https://img.shields.io/badge/tests-120%20passing-22A06B?style=for-the-badge)](#develop)
+[![Tests](https://img.shields.io/badge/tests-127%20passing-22A06B?style=for-the-badge)](#develop)
 [![Codegeist 2026](https://img.shields.io/badge/Codegeist-2026-FF5630?style=for-the-badge)](https://codegeist2026.devpost.com/)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-172B4D?style=for-the-badge)](#licence)
 
@@ -241,6 +241,7 @@ Copy the **Agent guardrail** from the issue panel into your repo so the agent kn
 | From 5 Jan 2027, `rovo:mcp` apps must declare `app.rovo` | Forge CLI 16.1.0 and `@forge/manifest` 13.10.0 (and 13.11.0-next.4, checked 12 Dec 2026) still reject the field, so the block is ready but commented out in `manifest.yml`. |
 | A fresh install can show a Jira 404 on Ship check | Jira registers the page a little after the install. Reload after a minute. |
 | Confluence live docs emit `snapshotted` at the end of an edit session | Changes appear when the session ends. The hourly sweep and **Check now** cover late or missing events. |
+| Forge SQL, functions and storage are metered, with a monthly free allowance per app shared by every environment | Specmoor is built to stay free: no polling outside the sample guide (which stops after 15 quiet minutes and costs one SQL request per check when nothing changed), batched writes, an hourly sweep and daily migrations. Details and per-hour estimates: [docs/usage.md](docs/usage.md). |
 
 ## Develop
 
@@ -252,7 +253,7 @@ forge --version                      # 16.1.0 or later
 git clone https://github.com/SujitSaiY2007/Specmoor.git
 cd Specmoor
 npm install
-npm test                             # unit tests for the pure core (120 passing)
+npm test                             # unit tests for the pure core (127 passing)
 forge register                       # first time only: writes your app id into manifest.yml
 forge lint
 forge eligibility                    # checks Runs on Atlassian eligibility

@@ -12,8 +12,8 @@ import { recordEvents } from './ledger.js';
 const idOf = (row) => `${row.source_type}:${row.source_id}#${row.section_key}`;
 
 /** Every pinned section of a work item with its current text: the open change's text if there is one, else the lock's. */
-async function currentSections(issueKey) {
-  const [pins, open] = await Promise.all([repo.getPins(issueKey), repo.getDrift(issueKey, 'open')]);
+async function currentSections(issueKey, preloaded = null) {
+  const [pins, open] = preloaded ? [preloaded.pins, preloaded.open] : await Promise.all([repo.getPins(issueKey), repo.getDrift(issueKey, 'open')]);
   const openBy = new Map(open.map((d) => [idOf(d), d]));
   return pins
     .filter((pin) => pin.section_key !== WHOLE_KEY)
@@ -97,11 +97,15 @@ export function visibleTo(assumptions, sources) {
   return { total: items.length, holds: items.length - broke, broke, items };
 }
 
-/** Each recorded assumption of a work item, checked against the current text of its section. */
-export async function checkAssumptions(issueKey) {
+/**
+ * Each recorded assumption of a work item, checked against the current text
+ * of its section. preloaded ({ pins, open }) reuses rows the caller already
+ * read, so the panel does not read them twice.
+ */
+export async function checkAssumptions(issueKey, preloaded = null) {
   const rows = await repo.getAssumptions(issueKey);
   if (!rows.length) return { total: 0, holds: 0, broke: 0, items: [] };
-  const sections = new Map((await currentSections(issueKey)).map((s) => [s.id, s]));
+  const sections = new Map((await currentSections(issueKey, preloaded)).map((s) => [s.id, s]));
   const items = rows.map((row) => {
     const section = sections.get(idOf(row));
     const check = checkAssumption(row.quote, section ? section.text : null);
