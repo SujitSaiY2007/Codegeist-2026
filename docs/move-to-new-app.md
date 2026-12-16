@@ -2,6 +2,8 @@
 
 Why: Forge meters its free allowance **per app, per month** (100,000 SQL requests, 1 hour SQL compute), and enforces an unpaid overage on **every app in the developer space**. A fresh app ID in a **new developer space** starts at zero and is isolated from the old app's December usage. See [usage.md](usage.md).
 
+**Done 16 Dec 2026.** The new app (id `5cfa5ab9-e8a2-44f3-8c44-5840338619ee`) lives in the developer space **Specmoor-Space**. Its **production** environment is installed on the demo site; development is deployed but not installed, so it uses no SQL. The old app is uninstalled everywhere and kept, not deleted. The steps below are kept for reference.
+
 Run in Windows cmd from the repo folder, one command at a time. Nothing here changes code: `forge register` only rewrites `app.id` in `manifest.yml`.
 
 ## 1. Get the latest code
@@ -86,14 +88,16 @@ forge deploy -e development
 forge deploy -e production
 ```
 
-## 7. Install on the demo site (development)
+## 7. Install on the demo site (production)
+
+The demo site runs the same production build the judges get, and leaving development uninstalled keeps it from using SQL.
 
 ```
-forge install -e development -s one-atlas-xypz.atlassian.net -p Jira
+forge install -e production -s one-atlas-xypz.atlassian.net -p Jira
 ```
 
 ```
-forge install -e development -s one-atlas-xypz.atlassian.net -p Confluence
+forge install -e production -s one-atlas-xypz.atlassian.net -p Confluence
 ```
 
 ## 8. Developer console (new app)
@@ -101,7 +105,6 @@ forge install -e development -s one-atlas-xypz.atlassian.net -p Confluence
 1. developer.atlassian.com/console/myapps, open the new Specmoor.
 2. **Settings**: display name Specmoor (it is the email sender name), avatar `docs/brand/specmoor-mark.png`.
 3. **Distribution, Sharing** for production: Anyone with the link, support URL = the repo's GitHub issues page, privacy = `PRIVACY.md`. Copy the **new installation link**.
-4. Turn sharing on for development too (needed before MCP tools can be exposed on the demo site).
 
 ## 9. Site setup on the demo site
 
@@ -131,7 +134,7 @@ Open a pull request for `new-app-id` and merge it.
 
 ## 12. Devpost (before 22 Dec 2026, 12:00 pm PT)
 
-Paste the new installation link into the submission and the testing steps field. The video shows no install URL, so it needs no change.
+Paste the new installation link into the submission's installation link field. Keep it out of this public repo: anyone with the link can install the app, and every installation costs SQL requests (see usage.md). The video shows no install URL, so it needs no change.
 
 ## 13. Watch usage
 
