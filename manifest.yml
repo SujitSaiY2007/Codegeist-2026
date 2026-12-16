@@ -38,7 +38,8 @@ modules:
   jira:workflowValidator:
     - key: specmoor-done-validator
       name: Specmoor - context reviewed
-      description: Blocks Done until the coding agent's latest receipts match the current lock and every material change to the context is resolved.
+      description: Blocks Done until the coding agent's latest receipts match the
+        current lock and every material change to the context is resolved.
       function: validateDone
   trigger:
     - key: specmoor-issue-updated
@@ -71,7 +72,8 @@ modules:
   rovo:agent:
     - key: specmoor-steward
       name: Specmoor Steward
-      description: Explains what changed in the context a Jira work item was built on, who built on the old version, and what to redo.
+      description: Explains what changed in the context a Jira work item was built on,
+        who built on the old version, and what to redo.
       icon: resource:static-assets;icon.svg
       prompt: |
         You are the Specmoor Steward for Specmoor. Specmoor pins the exact version and SHA-256
@@ -158,29 +160,36 @@ modules:
       name: Get context pack
       function: packAction
       actionVerb: GET
-      description: Returns the spec sections, epic, linked items and acceptance criteria a Jira work item is built on, flags sections changed since work started, and records a receipt per section. Call before coding.
+      description: Returns the spec sections, epic, linked items and acceptance
+        criteria a Jira work item is built on, flags sections changed since work
+        started, and records a receipt per section. Call before coding.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+          description: The Jira work item key, such as PAY-142. Leave empty to use the
+            work item being viewed.
         agentName:
           title: Agent name
           type: string
           required: false
-          description: The name of the calling agent or tool, such as Claude Code, Cursor or Rovo. Used to keep this agent's receipts apart from others.
+          description: The name of the calling agent or tool, such as Claude Code, Cursor
+            or Rovo. Used to keep this agent's receipts apart from others.
     - key: get-context-delta
       name: Get context delta
       function: deltaAction
       actionVerb: GET
-      description: Returns only the context sections that changed since this agent's last receipt for a work item, with a word diff against the version it read. Call before finishing or opening a pull request.
+      description: Returns only the context sections that changed since this agent's
+        last receipt for a work item, with a word diff against the version it
+        read. Call before finishing or opening a pull request.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+          description: The Jira work item key, such as PAY-142. Leave empty to use the
+            work item being viewed.
         agentName:
           title: Agent name
           type: string
@@ -190,35 +199,44 @@ modules:
       name: Get context status
       function: statusAction
       actionVerb: GET
-      description: Returns a work item's context lock, open changes with before and after text, whether each is material or minor, whether Done is blocked, and which people or agents built on an old version.
+      description: Returns a work item's context lock, open changes with before and
+        after text, whether each is material or minor, whether Done is blocked,
+        and which people or agents built on an old version.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+          description: The Jira work item key, such as PAY-142. Leave empty to use the
+            work item being viewed.
     - key: find-impacted-work
       name: Find impacted work
       function: impactAction
       actionVerb: GET
-      description: Lists every work item built on a Confluence page, with the version each pinned and its unreviewed changes. Use it to see the blast radius of a spec change.
+      description: Lists every work item built on a Confluence page, with the version
+        each pinned and its unreviewed changes. Use it to see the blast radius
+        of a spec change.
       inputs:
         pageId:
           title: Confluence page id
           type: string
           required: false
-          description: The numeric id of the Confluence page. Leave empty to use the page being viewed.
+          description: The numeric id of the Confluence page. Leave empty to use the page
+            being viewed.
     - key: resolve-context-change
       name: Resolve context change
       function: resolveAction
       actionVerb: UPDATE
-      description: Records how open context changes on a work item were handled (code-updated, no-change-needed or not-relevant) with a required note, and rebases the lock to the new version. Only when the user asks.
+      description: Records how open context changes on a work item were handled
+        (code-updated, no-change-needed or not-relevant) with a required note,
+        and rebases the lock to the new version. Only when the user asks.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: The Jira work item key. Leave empty to use the work item being viewed.
+          description: The Jira work item key. Leave empty to use the work item being
+            viewed.
         outcome:
           title: Outcome
           type: string
@@ -238,29 +256,35 @@ modules:
           title: Change ids
           type: string
           required: false
-          description: Comma-separated change ids from get-context-status. Leave empty to resolve all open changes.
+          description: Comma-separated change ids from get-context-status. Leave empty to
+            resolve all open changes.
     - key: verify-context-log
       name: Verify context log
       function: verifyAction
       actionVerb: GET
-      description: Verifies the hash chain of a work item's Specmoor event log and says whether any recorded event was changed, reordered or removed.
+      description: Verifies the hash chain of a work item's Specmoor event log and
+        says whether any recorded event was changed, reordered or removed.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: The Jira work item key. Leave empty to use the work item being viewed.
+          description: The Jira work item key. Leave empty to use the work item being
+            viewed.
     - key: verify-lock
       name: Verify lock
       function: verifyLockAction
       actionVerb: GET
-      description: Checks that this agent's latest receipts match the current lock of a work item, section by section. Call it before you say the work is done. Read-only, it never refreshes receipts.
+      description: Checks that this agent's latest receipts match the current lock of
+        a work item, section by section. Call it before you say the work is
+        done. Read-only, it never refreshes receipts.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+          description: The Jira work item key, such as PAY-142. Leave empty to use the
+            work item being viewed.
         agentName:
           title: Agent name
           type: string
@@ -270,18 +294,23 @@ modules:
           title: Lock hash
           type: string
           required: false
-          description: Optional lockHash from your last get-context-pack, to check that the lock has not moved since.
+          description: Optional lockHash from your last get-context-pack, to check that
+            the lock has not moved since.
     - key: record-assumptions
       name: Record assumptions
       function: assumptionsAction
       actionVerb: GET
-      description: Records the spec sentences your work relies on, copied exactly from get-context-pack, one per line. When the spec changes, Specmoor says which of them broke. A new list replaces your earlier one for the sections it covers.
+      description: Records the spec sentences your work relies on, copied exactly from
+        get-context-pack, one per line. When the spec changes, Specmoor says
+        which of them broke. A new list replaces your earlier one for the
+        sections it covers.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: The Jira work item key, such as PAY-142. Leave empty to use the work item being viewed.
+          description: The Jira work item key, such as PAY-142. Leave empty to use the
+            work item being viewed.
         agentName:
           title: Agent name
           type: string
@@ -291,18 +320,22 @@ modules:
           title: Assumptions
           type: string
           required: true
-          description: Up to 10 sentences, one per line, copied exactly from the context pack, that your work relies on.
+          description: Up to 10 sentences, one per line, copied exactly from the context
+            pack, that your work relies on.
     - key: post-context-comment
       name: Post context comment
       function: commentAction
       actionVerb: CREATE
-      description: Posts a comment on the work item explaining what changed in its context and what to redo, with links to each changed section. Only when the user asks to post it.
+      description: Posts a comment on the work item explaining what changed in its
+        context and what to redo, with links to each changed section. Only when
+        the user asks to post it.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: The Jira work item key. Leave empty to use the work item being viewed.
+          description: The Jira work item key. Leave empty to use the work item being
+            viewed.
         message:
           title: Message
           type: string
@@ -362,7 +395,7 @@ permissions:
     - write:page:confluence
     - read:space:confluence
 app:
-  id: ari:cloud:ecosystem::app/a059d95b-c14f-46c8-8f84-4abbc8ef98f6
+  id: ari:cloud:ecosystem::app/5cfa5ab9-e8a2-44f3-8c44-5840338619ee
   runtime:
     name: nodejs24.x
     architecture: arm64
@@ -372,13 +405,3 @@ app:
       required: true
     confluence:
       required: false
-  # app.rovo is required for rovo:mcp apps from 5 Jan 2027, but Forge CLI 16.1.0 (manifest 13.10.0)
-  # still rejects it. Uncomment once the CLI accepts it; deploys before 5 Jan 2027 work without it.
-  # rovo:
-  #   tag: specmoor
-  #   description: Done only when the coding agent's latest read of the spec matches the spec the Jira work is locked to.
-  #   keywords:
-  #     - spec-lock
-  #     - coding-agents
-  #     - verify-lock
-  #     - definition-of-done
