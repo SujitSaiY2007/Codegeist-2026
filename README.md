@@ -264,7 +264,7 @@ forge install --demo-site -p Confluence
 
 No demo site yet? Run `forge site provision` first: it creates a 90-day site with Jira, Confluence and Rovo. Free developer sites do not have Rovo.
 
-After changing scopes or modules, run `forge deploy` then `forge install --demo-site -p Jira --upgrade` (and the same for Confluence). For live logs: `forge logs -e development --since 15m`.
+After changing scopes or modules, run `forge deploy` then `forge install --demo-site -p Jira --upgrade` (and the same for Confluence). For live logs: `forge logs -e development --since 15m` (use `-e production` for a site where you installed production).
 
 See also [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md).
 

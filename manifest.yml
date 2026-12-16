@@ -362,7 +362,7 @@ permissions:
     - write:page:confluence
     - read:space:confluence
 app:
-  id: ari:cloud:ecosystem::app/a059d95b-c14f-46c8-8f84-4abbc8ef98f6
+  id: ari:cloud:ecosystem::app/5cfa5ab9-e8a2-44f3-8c44-5840338619ee
   runtime:
     name: nodejs24.x
     architecture: arm64

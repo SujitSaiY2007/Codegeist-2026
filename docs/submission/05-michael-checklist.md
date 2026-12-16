@@ -36,10 +36,17 @@ forge install --upgrade -e production -s specmoor-judge-test.atlassian.net -p Ji
 ```
 forge install --upgrade -e production -s specmoor-judge-test.atlassian.net -p Confluence
 ```
-Also run the same `--upgrade` for any other site you installed production on. If Forge asks about new scopes or modules, accept.
+The demo site now runs production too (since the move to the new app on 16 Dec), so upgrade it as well:
+```
+forge install --upgrade -e production -s one-atlas-xypz.atlassian.net -p Jira
+```
+```
+forge install --upgrade -e production -s one-atlas-xypz.atlassian.net -p Confluence
+```
+Also run the same `--upgrade` for any other site you installed production on. A production deploy reaches judges' installs at once, so do not deploy production during judging (5 Jan to 3 Feb) unless something is broken. If Forge asks about new scopes or modules, accept.
 
 ## 2. Production installation link (Distribution > Sharing)
-Moving to a fresh app ID? Follow [../move-to-new-app.md](../move-to-new-app.md) first; it replaces steps 1 and 2 here.
+The move to the new app is done (16 Dec, see [../move-to-new-app.md](../move-to-new-app.md)). Sharing is on and the new installation link exists; it is kept out of this public repo. Use only the new link: the old app's link no longer installs anything useful.
 
 1. developer.atlassian.com/console/myapps, open Specmoor, **Distribution**, **Sharing**.
 2. Set to **Anyone with the link**, copy the installation link. Do not submit to Marketplace (a Marketplace-submitted app cannot be shared by link).
